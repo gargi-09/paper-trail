@@ -5,8 +5,8 @@ A research assistant over arXiv **cs.CL** abstracts (2024–2026) on three topic
 retrieved, cites arXiv IDs for every claim, and says *"I couldn't find this in
 the papers"* instead of guessing.
 
-> Status: Phase 1 in progress — data prep and retrieval done; graph, tracing,
-> and evals next. Architecture, eval results, and lessons learned will be added
+> Status: Phase 1 in progress — data prep, retrieval, LangGraph agent, and
+> tracing done; eval dataset and experiments next. Architecture, eval results, and lessons learned will be added
 > here as each piece is finished (only real results from real runs).
 
 ## Setup
@@ -29,6 +29,10 @@ uv run python scripts/prep_data.py --per-topic 600
 
 # 2. Build/load retrieval indexes and compare keyword / dense / hybrid search
 uv run python scripts/search_demo.py "multi-agent debate to reduce hallucination"
+
+# 3. Ask a question (traced to LangSmith when LANGSMITH_TRACING=true)
+uv run python -m research_assistant.cli "How can multi-agent debate reduce hallucination?"
+uv run python -m research_assistant.cli --mode keyword --no-verify "..."   # experiment arms
 
 # Tests
 uv run pytest
