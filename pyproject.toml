@@ -1,0 +1,50 @@
+[project]
+name = "research-assistant"
+version = "0.1.0"
+description = "A trustworthy research assistant over arXiv cs.CL abstracts (LangGraph + LangSmith)."
+readme = "README.md"
+# 3.12: widest wheel support (torch / sentence-transformers) and matches the
+# LangGraph deployment images we use in Phase 2.
+requires-python = ">=3.12,<3.13"
+
+# Exact pins: LangChain-ecosystem APIs move fast, so every version here is the
+# one the code was written and tested against (latest on PyPI, 2026-12-05).
+dependencies = [
+    # LangChain / LangGraph core
+    "langchain==1.5.2",
+    "langchain-core==1.9.1",
+    "langgraph==1.2.25",
+    # Model providers (selected at runtime via env vars)
+    "langchain-google-genai==4.5.4",
+    "langchain-anthropic==1.9.0",
+    # Retrieval: local embeddings + keyword search
+    "langchain-huggingface==1.3.0",
+    "sentence-transformers==6.3.0",
+    "rank-bm25==0.2.2",
+    "numpy>=2,<3",
+    # Observability + evals
+    "langsmith==0.16.8",
+    "openevals==0.2.5",
+    # Utilities
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+# Phase 2 only; kept separate so Phase 1 stays lean.
+phase2 = [
+    "deepagents==0.7.44",
+    "langgraph-cli[inmem]==0.4.45",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,1 +1,20 @@
+# Secrets: keys come from environment variables only
+.env
+.env.*
+!.env.example
+
+# Raw + prepared data (the arXiv snapshot is several GB; prepared files are reproducible)
 data/
+
+# Local caches (embeddings, HF model downloads, LangGraph dev state)
+.cache/
+.langgraph_api/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
