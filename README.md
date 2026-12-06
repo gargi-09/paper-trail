@@ -1,134 +1,190 @@
-# Trustworthy arXiv Research Assistant
+# Paper Trail: a research assistant that shows its sources
 
-A research assistant over arXiv **cs.CL** abstracts (2024–2026) on three topics:
-**RAG**, **hallucination**, and **LLM agents**. It answers only from papers it
-retrieved, cites arXiv IDs for every claim, and says *"I couldn't find this in
-the papers"* instead of guessing.
+[![Open the live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://paper-trail-research-assistant.streamlit.app/)
 
-> Status: Phase 1 in progress: data prep, retrieval, LangGraph agent, tracing,
-> evals and a local demo app are done; deployment and write-ups are next. Only real
-> results from real runs are reported here.
+**Try it: [paper-trail-research-assistant.streamlit.app](https://paper-trail-research-assistant.streamlit.app/)**
+(no sign-up; if nobody has used it for 12 hours it sleeps, and one click wakes it)
 
-## Setup
+A research assistant over 1,800 arXiv **cs.CL** abstracts (2024–2026) on
+**RAG**, **hallucination** and **LLM agents**. It:
+
+- answers **only from papers it retrieved**,
+- cites an arXiv ID, with a link, for **every claim**,
+- says *"I couldn't find this in the papers"* instead of guessing,
+- **checks every citation in plain code** before you see the answer.
+
+Built with **LangGraph** (the agent), **LangChain** (models and structured output)
+and **LangSmith** (tracing, datasets, experiments).
+
+## What to try in the demo
+
+| Click | What you'll see |
+|---|---|
+| **Ask → Examples → "Answerable: multi-agent debate"** | A normal answer: every claim linked to a paper, all 4 verify checks passing |
+| **Examples → "Stress test: weak prompt, verify ON"** | The model cites Toolformer and ReAct from memory; verify fails 2 checks and blocks the answer |
+| **Examples → "…verify OFF"** | Same model output with verify removed: the unchecked citations reach the user |
+| **Examples → "A paper that doesn't exist"** | A fake arXiv ID: it declines and shows the closest real papers |
+| **Ask your own** | A live run (limited per day), with progress streamed node by node |
+| **Eval results** tab | The real experiment numbers below, as tables and charts |
+| **How it works** tab | The graph, drawn from the compiled LangGraph |
+
+Every answer has a **"Why you can trust this"** panel: the path through the graph,
+the verify checklist, the retrieved papers with their search ranks, the model's
+draft before checking, and per-step timings.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Q([question]) --> plan
+    plan["<b>plan</b><br/>rewrite into<br/>search queries"] --> retrieve
+    retrieve["<b>retrieve</b><br/>BM25 + embeddings,<br/>rank fusion"] --> synthesize
+    synthesize["<b>synthesize</b><br/>claims + citations<br/>(structured output)"] --> verify
+    verify{"<b>verify</b><br/>plain-code checks"} -- pass --> A([answer with<br/>linked citations])
+    verify -- fail --> fallback["<b>fallback</b><br/>'couldn't find it' +<br/>closest papers"]
+    fallback --> F([honest refusal])
+
+    classDef llm fill:#dbe9fb,stroke:#257de0,color:#0b3d75
+    classDef code fill:#dcf2e3,stroke:#2e8540,color:#14532d
+    classDef fb fill:#fde7d9,stroke:#f47230,color:#7a2e0b
+    class plan,synthesize llm
+    class retrieve,verify code
+    class fallback fb
+```
+
+<sub>Blue = calls an LLM · green = plain code · orange = fallback</sub>
+
+| Node | What it does | LLM? |
+|---|---|---|
+| **plan** | Rewrites the question into up to 3 search queries; the original question is always kept | yes (small model) |
+| **retrieve** | Hybrid search: BM25 keywords + `bge-small` embeddings, fused with reciprocal rank fusion. An arXiv ID in the question is looked up directly | no |
+| **synthesize** | Writes claims, each citing arXiv IDs, only from the retrieved abstracts | yes |
+| **verify** | Every claim is cited; every cited ID exists and was retrieved | **no**, deterministic |
+| **fallback** | "I couldn't find this in the papers" plus the 3 closest real papers | no |
+
+**Why a plain-code verify step?** An LLM grading its own citations can be fooled the
+same way it was. A set-membership check can't: a cited paper either was retrieved
+or it wasn't. It costs nothing and runs in microseconds.
+
+## Results at a glance
+
+All numbers come from real LangSmith experiments (details further down).
+The charts are generated from `evals/results/*.json` by
+`scripts/make_readme_charts.py`.
+
+![What the verify step catches](docs/charts/verify_catch.svg)
+
+![Why the strict prompt still matters](docs/charts/prompt_comparison.svg)
+
+- **25-question main set (v1):** hybrid search + verify scored 100% on citation
+  validity and correct abstention (25/25), and cited the expected paper 12/12 times.
+- **Verify works when it's needed:** a deliberately weak prompt wrote 2 citations to
+  papers it was never given. With verify, users saw 0; without it, users saw 2.
+- **Verify isn't enough on its own:** the weak prompt also answered off-topic
+  questions with valid but loosely related papers, which a citation check can't catch.
+  The strict prompt and the evals cover that.
+
+## Run it yourself
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12 is pinned.
 
 ```powershell
 uv sync --all-extras          # creates .venv from uv.lock
 copy .env.example .env         # then fill in keys (never commit .env)
+uv run streamlit run app/streamlit_app.py
 ```
 
-Place the Kaggle file `arxiv-metadata-oai-snapshot.json` (Cornell University,
-CC0) in `./data/`.
+The prepared corpus (`data/papers.jsonl`) and its embedding vectors are in the repo,
+so the app runs straight away. Without a `GOOGLE_API_KEY` it runs in examples-only
+mode. For live questions, use a Gemini key from a Google project with **no billing
+linked**, so the worst case is a rate-limit error, never a bill.
 
-## Pipeline
+Full pipeline:
 
 ```powershell
-# 1. Stream the snapshot -> data/papers.jsonl (+ data/prep_report.json)
+# 1. Stream the raw arXiv snapshot -> data/papers.jsonl (needs the Kaggle file in ./data/)
 uv run python scripts/prep_data.py --per-topic 600
 
-# 2. Build/load retrieval indexes and compare keyword / dense / hybrid search
+# 2. Compare keyword / embedding / hybrid search
 uv run python scripts/search_demo.py "multi-agent debate to reduce hallucination"
 
-# 3. Ask a question (traced to LangSmith when LANGSMITH_TRACING=true)
+# 3. Ask from the command line (traced to LangSmith when LANGSMITH_TRACING=true)
 uv run python -m research_assistant.cli "How can multi-agent debate reduce hallucination?"
-uv run python -m research_assistant.cli --mode keyword --no-verify "..."   # experiment arms
+uv run python -m research_assistant.cli --mode keyword --no-verify "..."
 
-# 4. Validate the eval dataset locally (add --upload to create it in LangSmith once)
+# 4. Evals: validate the dataset, run the experiments, redraw the README charts
 uv run python -m evals.dataset
+uv run python -m evals.run_experiments
+uv run python scripts/make_readme_charts.py
+
+# 5. Re-record the app's example runs (replays cached model responses)
+uv run python scripts/build_examples.py
 
 # Tests
 uv run pytest
 ```
 
-## Demo app (Streamlit)
+The raw snapshot is the Kaggle file `arxiv-metadata-oai-snapshot.json` (Cornell
+University, CC0).
 
-```powershell
-uv run python scripts/build_examples.py      # re-record app/examples.json (uses the LLM cache)
-uv run streamlit run app/streamlit_app.py
-```
+## The demo app
 
-Three tabs:
-
-- **Ask**: pick one of 7 recorded example runs (always free), or ask your own question.
-- **Eval results**: the numbers below, plus a chart of what the verify step catches.
-- **How it works**: the graph, drawn from `graph.get_graph()`.
-
-Every answer comes with a *"Why you can trust this"* panel:
-
-- the path the run took through the graph, highlighted on the diagram
-- the 4 verify checks, each pass/fail
-- the retrieved papers with their keyword and embedding ranks
-- the model's draft claims before verification
-- per-node timings from `graph.stream(stream_mode="updates")`
-
-Live questions are limited so the public demo can't exhaust the free model tier.
-The examples keep working when a limit is hit. The limits, cheapest first:
+The public app limits live questions so visitors can't exhaust the free model tier.
+The 7 recorded examples always work, even after a limit is hit. Limits, cheapest first:
 
 | Layer | What it does |
 |---|---|
 | Answer cache | A repeated question (any case or spacing) is served from disk, free |
-| Daily cap | Shared by all visitors (`APP_DAILY_LIMIT`, default 40); persisted, so a restart doesn't reset it |
+| Daily cap | Shared by all visitors (`APP_DAILY_LIMIT`, default 40) |
 | Session cap | `APP_SESSION_LIMIT` live questions per visitor session (default 5) |
-| Call budget | The hard model-call budget inside the rate limiter |
+| Call budget | A hard model-call budget inside the rate limiter, which fails closed |
 
 Live runs are traced to LangSmith with the tag `source:app`.
 
 ### Deploying (Streamlit Community Cloud, free)
 
-Hugging Face Docker Spaces need a paid plan, so the public app runs on Streamlit
-Community Cloud. Their docs list about 2.7 GB RAM, Python 3.12, sleep after 12 h
-without traffic, and a public app allowed even from a private repo.
+Hugging Face Docker Spaces need a paid plan, so the app runs on Streamlit Community
+Cloud (about 2.7 GB RAM, Python 3.12, sleeps after 12 h without traffic).
 
-What makes it deployable:
+- **`app/requirements.txt`**: Cloud uses the dependency file next to the entrypoint
+  before the root `uv.lock`. It pins **CPU-only torch** via `--find-links`, which
+  avoids ~2.5 GB of unused CUDA libraries.
+- **Committed data**: the corpus (3.2 MB) and its embedding vectors (2.7 MB).
+  arXiv metadata, abstracts included, is CC0.
+- **Secrets**: the app copies Streamlit secrets into environment variables, so the
+  same config works locally (`.env`) and in the cloud.
 
-- **`app/requirements.txt`**: Cloud uses the dependency file next to the
-  entrypoint before the root `uv.lock`. It pins **CPU-only torch** through
-  `--find-links`, which avoids ~2.5 GB of unused CUDA libraries. It is resolved
-  for Linux and tested in a clean venv.
-- **Committed data**: the 1,800-paper corpus (`data/papers.jsonl`, 3.2 MB) and its
-  embedding vectors (2.7 MB). arXiv metadata, abstracts included, is CC0.
-- **Secrets**: the app copies Streamlit secrets into environment variables, so
-  the same config code works locally (`.env`) and in the cloud.
+Steps: push to GitHub → [share.streamlit.io](https://share.streamlit.io) → **Create
+app** → repo, branch `main`, file `app/streamlit_app.py` → under **Advanced
+settings** pick Python 3.12 and paste the secrets:
 
-Steps:
+```toml
+GOOGLE_API_KEY = "..."          # from a Google project with NO billing linked
+LANGSMITH_TRACING = "true"
+LANGSMITH_API_KEY = "..."
+LANGSMITH_AGENT_ID = "..."
+LANGSMITH_AGENT_ENVIRONMENT = "local"   # never also set LANGSMITH_PROJECT
+MAX_MODEL_CALLS = "100"         # a live question uses 2
+APP_DAILY_LIMIT = "40"
+APP_SESSION_LIMIT = "5"
+```
 
-1. Push the repo to GitHub.
-2. At [share.streamlit.io](https://share.streamlit.io), sign in with GitHub. Choose
-   **Create app → Deploy a public app from GitHub**, pick the repo and branch
-   `main`, and set the file path to `app/streamlit_app.py`.
-3. Under **Advanced settings**, pick Python 3.12 and paste the secrets (TOML, values
-   from your `.env`):
+Two things to know:
 
-   ```toml
-   GOOGLE_API_KEY = "..."          # from a Google project with NO billing linked
-   PLANNER_MODEL = "google_genai:gemini-3.1-flash-lite"
-   SYNTH_MODEL = "google_genai:gemini-3.5-flash-lite"
-   MODEL_RPM = "gemini-3.1-flash-lite=12,gemini-3.5-flash-lite=12"
-   MAX_MODEL_CALLS = "100"         # per process per day; a live question uses 2
-   APP_DAILY_LIMIT = "40"
-   APP_SESSION_LIMIT = "5"
-   LANGSMITH_TRACING = "true"
-   LANGSMITH_API_KEY = "..."
-   LANGSMITH_AGENT_ID = "..."
-   LANGSMITH_AGENT_ENVIRONMENT = "local"
-   ```
+- After pushing a change under `src/`, use **Manage app → ⋮ → Reboot app**. Streamlit
+  only reloads modules in the app's own folder, so the running process keeps the
+  old `src/` code.
+- The daily counter lives on the container's disk, which a restart wipes. The real
+  backstop is the unbilled key.
 
-4. Deploy. If the repo is private, set the app to **public** in its sharing settings.
-
-**Limits on a host whose disk can be wiped:** the daily counter lives on the
-container's disk, so a restart (deploy, or waking from sleep) resets it. The hard
-backstop is the key itself: a key from an unbilled project can only be
-rate-limited (429), never billed.
-
-**Docker** (same requirements, for Phase 2 comparisons):
+**Docker** (same requirements; for Phase 2 comparisons):
 
 ```powershell
 docker build -t paper-trail .
 docker run --rm -p 8501:8501 --env-file .env paper-trail
 ```
 
-### Data prep (real run, 2026-12-05)
+## Data prep (real run, 2026-12-05)
 
 | | |
 |---|---|
@@ -144,14 +200,13 @@ revision, so a 2019 paper revised in 2024 would count as new.
 Topic rules live in `src/research_assistant/prep.py` (`TOPIC_PATTERNS`): a match
 in the title scores 3, in the abstract 1; a paper needs ≥ 2 to qualify.
 
-## Eval results (Phase 1, real run 2026-12-05)
+## Eval results (Phase 1, real runs 2026-12-05)
 
 Dataset `arxiv-research-assistant-v1`: 25 examples: 7 answerable, 5 multi-paper,
 4 out-of-scope, 4 fake-paper, 5 full-text-detail. Models: planner
 `gemini-3.1-flash-lite`, synthesizer `gemini-3.5-flash-lite`, judge
 `gemma-4-26b-a4b-it` (a different model family, to limit self-preference).
-Every arm: 25/25 examples, 0 errors. Run with `uv run python -m evals.run_experiments`;
-raw rows in `evals/results/*.json`.
+Every arm: 25/25 examples, 0 errors. Raw rows in `evals/results/*.json`.
 
 | Arm | Citation validity | Hallucinated citations shown | Correct abstention | Cites expected papers | Faithfulness (judge) | Helpfulness (judge) |
 |---|---|---|---|---|---|---|
@@ -226,6 +281,14 @@ What this shows:
   strict prompt + deterministic verify + evals, not any one alone.
 - On the ordinary v1 questions the naive prompt behaved like the strict one.
 
+## Project status
+
+- **Phase 1 (done):** data prep, hybrid retrieval, LangGraph agent with
+  deterministic verify, LangSmith tracing, datasets and experiments, public demo app.
+- **Next:** write-ups (interview notes, customer story, cookbook, demo script), then
+  Phase 2: a model comparison, a Deep Agents version compared with the LangGraph one,
+  online evaluators, and deployment comparisons.
+
 ## Pinned versions
 
 | Package | Version |
@@ -242,8 +305,10 @@ What this shows:
 | openevals | 0.2.5 |
 | pydantic | 2.14.4 |
 | python-dotenv | 1.2.4 |
+| streamlit (app) | 1.68.0 |
+| altair (app) | 6.3.0 |
 | pytest | 9.2.0 |
 | deepagents (Phase 2) | 0.7.44 |
 | langgraph-cli (Phase 2) | 0.4.45 |
 
-Exact transitive versions are in `uv.lock`.
+Exact transitive versions are in `uv.lock`; the deployed app's are in `app/requirements.txt`.

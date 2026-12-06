@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="Why the strict prompt still matters">
+<rect x="0.5" y="0.5" width="679" height="349" rx="10" fill="#ffffff" stroke="#e5e7eb"/>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#111827">Why the strict prompt still matters</text>
+<text x="24" y="54" font-size="12" fill="#4b5563">Same model, retrieval and verify step; only the synthesizer prompt differs (dataset v2)</text>
+<rect x="24" y="68" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42" y="78" font-size="12" fill="#4b5563">strict prompt</text>
+<rect x="145" y="68" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="163" y="78" font-size="12" fill="#4b5563">weak prompt</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#e9ebef"/>
+<text x="56" y="290.0" font-size="11" fill="#4b5563" text-anchor="end">0%</text>
+<line x1="64" x2="656" y1="241.0" y2="241.0" stroke="#e9ebef"/>
+<text x="56" y="245.0" font-size="11" fill="#4b5563" text-anchor="end">25%</text>
+<line x1="64" x2="656" y1="196.0" y2="196.0" stroke="#e9ebef"/>
+<text x="56" y="200.0" font-size="11" fill="#4b5563" text-anchor="end">50%</text>
+<line x1="64" x2="656" y1="151.0" y2="151.0" stroke="#e9ebef"/>
+<text x="56" y="155.0" font-size="11" fill="#4b5563" text-anchor="end">75%</text>
+<line x1="64" x2="656" y1="106.0" y2="106.0" stroke="#e9ebef"/>
+<text x="56" y="110.0" font-size="11" fill="#4b5563" text-anchor="end">100%</text>
+<text transform="translate(16,196) rotate(-90)" font-size="11" fill="#4b5563" text-anchor="middle">score</text>
+<path d="M127.7,286.0 V146.0 Q127.7,142.0 131.7,142.0 H157.7 Q161.7,142.0 161.7,146.0 V286.0 Z" fill="#257de0"/>
+<text x="144.7" y="136.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">80%</text>
+<path d="M163.7,286.0 V254.0 Q163.7,250.0 167.7,250.0 H193.7 Q197.7,250.0 197.7,254.0 V286.0 Z" fill="#f47230"/>
+<text x="180.7" y="244.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">20%</text>
+<text x="162.7" y="308" font-size="12" fill="#111827" text-anchor="middle">correct abstention</text>
+<path d="M325.0,286.0 V110.0 Q325.0,106.0 329.0,106.0 H355.0 Q359.0,106.0 359.0,110.0 V286.0 Z" fill="#257de0"/>
+<text x="342.0" y="100.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">100%</text>
+<path d="M361.0,286.0 V128.0 Q361.0,124.0 365.0,124.0 H391.0 Q395.0,124.0 395.0,128.0 V286.0 Z" fill="#f47230"/>
+<text x="378.0" y="118.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">90%</text>
+<text x="360.0" y="308" font-size="12" fill="#111827" text-anchor="middle">faithfulness (judge)</text>
+<path d="M522.3,286.0 V110.0 Q522.3,106.0 526.3,106.0 H552.3 Q556.3,106.0 556.3,110.0 V286.0 Z" fill="#257de0"/>
+<text x="539.3" y="100.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">100%</text>
+<path d="M558.3,286.0 V155.0 Q558.3,151.0 562.3,151.0 H588.3 Q592.3,151.0 592.3,155.0 V286.0 Z" fill="#f47230"/>
+<text x="575.3" y="145.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">75%</text>
+<text x="557.3" y="308" font-size="12" fill="#111827" text-anchor="middle">helpfulness (judge)</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#9ca3af"/>
+<text x="24" y="334" font-size="11" fill="#4b5563">Abstention is scored on the 5 questions that should be declined. Verify can&#x27;t fix a valid but off-topic citation.</text>
+</svg>
