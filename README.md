@@ -62,6 +62,8 @@ flowchart LR
 | **verify** | Every claim is cited; every cited ID exists and was retrieved | **no**, deterministic |
 | **fallback** | "I couldn't find this in the papers" plus the 3 closest real papers | no |
 
+More detail on every choice: [DESIGN_NOTES.md](DESIGN_NOTES.md).
+
 **Why a plain-code verify step?** An LLM grading its own citations can be fooled the
 same way it was. A set-membership check can't: a cited paper either was retrieved
 or it wasn't. It costs nothing and runs in microseconds.
@@ -281,13 +283,31 @@ What this shows:
   strict prompt + deterministic verify + evals, not any one alone.
 - On the ordinary v1 questions the naive prompt behaved like the strict one.
 
+## Lessons learned
+
+The short version; the full list with causes and fixes is in
+[DESIGN_NOTES.md](DESIGN_NOTES.md#12-what-went-wrong-and-what-changed).
+
+- **Make the model's output checkable.** Structured claims with ID lists turned
+  "is this citation real?" into a set-membership test that code can run.
+- **A safety step you never see fire still needs a test that makes it fire.** Verify
+  caught nothing on the normal datasets; only a deliberately weak prompt showed it works.
+- **No single layer is enough.** Verify blocked made-up citations but not valid,
+  off-topic ones; the strict prompt and the evals cover what it can't.
+- **Count cost where the request actually happens.** Callbacks fire on cache hits;
+  LangChain's rate-limiter hook runs only on real requests, so the call budget lives there.
+- **Free tiers shape the design.** Per-model daily limits decided the model split,
+  the pacing, the response cache and the hosting choice.
+
 ## Project status
 
 - **Phase 1 (done):** data prep, hybrid retrieval, LangGraph agent with
   deterministic verify, LangSmith tracing, datasets and experiments, public demo app.
-- **Next:** write-ups (design notes, a use-case walkthrough, a cookbook, a demo script), then
-  Phase 2: a model comparison, a Deep Agents version compared with the LangGraph one,
-  online evaluators, and deployment comparisons.
+- **Written up:** [DESIGN_NOTES.md](DESIGN_NOTES.md), with every design decision, what went
+  wrong along the way, known limitations, and self-check questions.
+- **Next:** a use-case walkthrough, a cookbook and a demo script, then Phase 2: a model
+  comparison, a Deep Agents version compared with the LangGraph one, online
+  evaluators, and deployment comparisons.
 
 ## Pinned versions
 
