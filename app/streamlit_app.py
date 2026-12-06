@@ -46,7 +46,7 @@ def _secrets_to_env() -> None:
 
 _secrets_to_env()  # must run before research_assistant.config is imported
 
-from research_assistant.app_support.graph_viz import graph_to_dot  # noqa: E402
+from research_assistant.app_support.graph_viz import LEGEND, graph_to_dot  # noqa: E402
 from research_assistant.app_support.guard import AnswerCache, DailyLimit  # noqa: E402
 from research_assistant.app_support.recorder import run_with_steps  # noqa: E402
 
@@ -430,7 +430,7 @@ def how_tab() -> None:
     st.markdown("A **LangGraph** `StateGraph` with five nodes. Each node reads the shared state and returns an update.")
     if graphs:
         st.graphviz_chart(graph_to_dot(graphs[True]), width="stretch")
-        st.caption("Drawn from `graph.get_graph()`, so it can't drift from the code. Dashed = conditional edge.")
+        st.caption(f"{LEGEND}. Drawn from `graph.get_graph()`, so it can't drift from the code. Dashed = conditional edge.")
     st.markdown("""
 | Node | What it does | Uses an LLM? |
 |---|---|---|
