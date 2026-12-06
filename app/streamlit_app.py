@@ -366,10 +366,13 @@ def results_tab() -> None:
     c1.metric("Correct abstention (v1)", pct(o["correct_abstention"]), help=f"{o['n']} questions, hybrid + verify")
     c2.metric("Citation validity (v1)", pct(o["citation_validity"]), help="Share of answers whose every citation exists and was retrieved")
     if nv and nn:
-        c3.metric("Bad citations the model tried (stress test)", nv["summary"]["overall"]["attempted_bad_citations_total"],
-                  help="Weak prompt on 8 adversarial questions")
-        c4.metric("…shown to users with verify on / off",
-                  f"{nv['summary']['overall']['hallucinated_citations_total']} / {nn['summary']['overall']['hallucinated_citations_total']}")
+        on, off = nv["summary"]["overall"], nn["summary"]["overall"]
+        c3.metric("Unbacked citations blocked", f"{on['caught_by_verify_total']} of {on['attempted_bad_citations_total']}",
+                  help="Stress test: a deliberately weak prompt on 8 tricky questions. The model cited papers it never "
+                       "retrieved (Toolformer, ReAct) from memory. Verify blocked every one: users saw "
+                       f"{on['hallucinated_citations_total']}.")
+        c4.metric("Seen by users without verify", off["hallucinated_citations_total"],
+                  help="The same model output with the verify step removed: these unbacked citations reach the user.")
 
     if nv and nn:
         st.subheader("Stress test: what the verify step catches", divider="gray")
