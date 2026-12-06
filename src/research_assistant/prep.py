@@ -5,7 +5,7 @@ Everything here is a pure function over one record (or one line) so it can be
 unit-tested without the real file. ``scripts/prep_data.py`` wires these
 functions into a streaming pipeline.
 
-Design choices (explain-in-an-interview version):
+Design choices, in short:
 - We stream line by line and do a cheap substring check (``"cs.CL" in line``)
   before parsing JSON, so ~3.3M lines are scanned in a few minutes with
   constant memory.

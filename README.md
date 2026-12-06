@@ -285,7 +285,7 @@ What this shows:
 
 - **Phase 1 (done):** data prep, hybrid retrieval, LangGraph agent with
   deterministic verify, LangSmith tracing, datasets and experiments, public demo app.
-- **Next:** write-ups (interview notes, customer story, cookbook, demo script), then
+- **Next:** write-ups (design notes, a use-case walkthrough, a cookbook, a demo script), then
   Phase 2: a model comparison, a Deep Agents version compared with the LangGraph one,
   online evaluators, and deployment comparisons.
 
