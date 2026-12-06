@@ -1,0 +1,10 @@
+# Allowlist: send only what the app needs (data/ also holds a 5.7 GB raw snapshot,
+# and .env holds secrets; neither may enter the image).
+*
+!app/
+!src/
+!evals/results/
+!data/papers.jsonl
+!.cache/embeddings/
+**/__pycache__
+app/.streamlit/secrets.toml

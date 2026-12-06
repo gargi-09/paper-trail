@@ -11,15 +11,15 @@ Two kinds of inputs reach a node, and we keep them apart on purpose:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain.chat_models import init_chat_model
 from langchain_core.runnables import Runnable
 
-from research_assistant.budget import CallBudget
+from research_assistant.budget import BudgetedRateLimiter, CallBudget
 from research_assistant.config import Settings
 from research_assistant.corpus import Corpus
-from research_assistant.graph.schemas import Answer, SearchPlan
+from research_assistant.graph.schemas import Answer, NaiveAnswer, SearchPlan
 from research_assistant.retrieval import BM25Index, DenseIndex, HybridRetriever, make_embeddings
 
 
@@ -27,6 +27,36 @@ from research_assistant.retrieval import BM25Index, DenseIndex, HybridRetriever,
 class RunContext:
     retrieval_mode: str = "hybrid"  # "keyword" | "dense" | "hybrid"
     top_k: int = 8
+    prompt: str = "strict"  # "strict" (production) | "naive" (stress test only)
+
+
+class ModelFactory:
+    """Builds chat models that share one budget and one rate limiter *per model*.
+
+    If the planner and the judge both use gemini-3.5-flash-lite, they draw from
+    the same per-minute quota, so they must share one limiter.
+    """
+
+    def __init__(self, settings: Settings, budget: CallBudget):
+        self.settings = settings
+        self.budget = budget
+        self._limiters: dict[str, BudgetedRateLimiter] = {}
+
+    def limiter_for(self, spec: str) -> BudgetedRateLimiter:
+        if spec not in self._limiters:
+            self._limiters[spec] = BudgetedRateLimiter(self.budget, self.settings.rpm_for(spec))
+        return self._limiters[spec]
+
+    def structured(self, spec: str, schema: type, role: str) -> Runnable:
+        """init_chat_model -> structured output, with a readable run name in traces."""
+        model = init_chat_model(
+            spec,
+            max_retries=2,  # transient errors only; pacing avoids most 429s
+            rate_limiter=self.limiter_for(spec),
+        )
+        return model.with_structured_output(schema).with_config(
+            {"run_name": f"{role}-llm", "metadata": {"model": spec, "role": role}}
+        )
 
 
 @dataclass
@@ -38,21 +68,14 @@ class Resources:
     planner_model: str  # names, for trace metadata
     synth_model: str
     budget: CallBudget | None = None
-
-
-def make_chat_model(spec: str, budget: CallBudget | None, role: str):
-    """init_chat_model + the budget callback + a readable run name in traces."""
-    model = init_chat_model(
-        spec,
-        max_retries=2,  # free-tier 429s: retry a little, don't hammer
-        callbacks=[budget] if budget else None,
-    )
-    return model, {"run_name": f"{role}-llm", "metadata": {"model": spec, "role": role}}
+    models: ModelFactory | None = field(default=None, repr=False)
+    naive_synthesizer: Runnable | None = None  # stress-test prompt variant (same model)
 
 
 def load_resources(settings: Settings | None = None, with_dense: bool = True) -> Resources:
     settings = settings or Settings.from_env()
     budget = CallBudget(settings.max_model_calls)
+    models = ModelFactory(settings, budget)
     corpus = Corpus.load(settings.corpus_path)
     bm25 = BM25Index(corpus.papers)
     dense = (
@@ -60,14 +83,14 @@ def load_resources(settings: Settings | None = None, with_dense: bool = True) ->
         if with_dense
         else None
     )
-    planner_llm, planner_cfg = make_chat_model(settings.planner_model, budget, "planner")
-    synth_llm, synth_cfg = make_chat_model(settings.synth_model, budget, "synthesizer")
     return Resources(
         corpus=corpus,
         retriever=HybridRetriever(bm25, dense),
-        planner=planner_llm.with_structured_output(SearchPlan).with_config(planner_cfg),
-        synthesizer=synth_llm.with_structured_output(Answer).with_config(synth_cfg),
+        planner=models.structured(settings.planner_model, SearchPlan, "planner"),
+        synthesizer=models.structured(settings.synth_model, Answer, "synthesizer"),
         planner_model=settings.planner_model,
         synth_model=settings.synth_model,
         budget=budget,
+        models=models,
+        naive_synthesizer=models.structured(settings.synth_model, NaiveAnswer, "synthesizer-naive"),
     )

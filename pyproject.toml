@@ -36,6 +36,11 @@ phase2 = [
     "deepagents==0.7.44",
     "langgraph-cli[inmem]==0.4.45",
 ]
+# Public demo UI.
+app = [
+    "streamlit==1.68.0",
+    "altair==6.3.0",
+]
 
 [dependency-groups]
 dev = [
@@ -48,3 +53,4 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import the top-level evals/ package

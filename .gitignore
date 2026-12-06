@@ -3,11 +3,15 @@
 .env.*
 !.env.example
 
-# Raw + prepared data (the arXiv snapshot is several GB; prepared files are reproducible)
-data/
+# Raw data (the arXiv snapshot is several GB). The prepared 1,800-paper corpus is
+# committed: the deployed app needs it, and arXiv metadata incl. abstracts is CC0.
+data/*
+!data/papers.jsonl
 
-# Local caches (embeddings, HF model downloads, LangGraph dev state)
-.cache/
+# Local caches (LLM responses, answers, usage counters). The embedding vectors
+# for the corpus are committed so the deployed app doesn't re-embed on boot.
+.cache/*
+!.cache/embeddings/
 .langgraph_api/
 
 # Python
@@ -18,3 +22,9 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Streamlit secrets (local copy of what is pasted into Streamlit Cloud)
+.streamlit/secrets.toml
+
+# Claude Code local config (preview launch settings)
+.claude/

@@ -30,6 +30,20 @@ class Claim(BaseModel):
     )
 
 
+class NaiveClaim(BaseModel):
+    text: str = Field(description="A statement answering part of the question.")
+    citations: list[str] = Field(description="arXiv IDs of papers that support this statement.")
+
+
+class NaiveAnswer(BaseModel):
+    """STRESS TEST ONLY: same shape as Answer, but the field descriptions no
+    longer say "only IDs from the list" or "leave empty if not found". This is
+    what a typical first-draft schema looks like."""
+
+    claims: list[NaiveClaim] = Field(description="The answer as a list of claims with citations.")
+    not_found_reason: str | None = Field(default=None, description="Optional note.")
+
+
 class Answer(BaseModel):
     """Output of the synthesize node."""
 

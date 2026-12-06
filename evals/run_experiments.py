@@ -1,0 +1,185 @@
+"""Run LangSmith experiments: each "arm" is one agent configuration evaluated on
+the same dataset with the same evaluators, so differences come from the config.
+
+Arms:
+  hybrid_verify     baseline: hybrid retrieval + verify node
+  hybrid_noverify   same, without verify (measures what verify is worth)
+  keyword_verify    keyword-only retrieval + verify (measures what hybrid is worth)
+
+Usage:
+  uv run python -m evals.run_experiments --arms hybrid_verify --limit 3   # smoke test
+  uv run python -m evals.run_experiments                                   # default 3 arms
+  uv run python -m evals.run_experiments --dataset v2 --arms naive_verify,naive_noverify  # stress test
+
+Each arm gets a fresh model-call budget (MAX_MODEL_CALLS) that fails closed.
+Results are also exported to evals/results/<arm>.json (for the README and the
+dashboard) so nothing downstream needs a LangSmith key.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from statistics import mean
+
+from langchain_core.globals import set_llm_cache
+from langchain_core.tracers.langchain import wait_for_all_tracers
+from langsmith import Client
+
+from evals.dataset import DATASETS
+from evals.evaluators import JudgeScores, make_code_evaluators, make_judge_evaluator
+from evals.llm_cache import DiskLLMCache
+from research_assistant.cli import run_config
+from research_assistant.config import Settings
+from research_assistant.graph import RunContext, build_graph, load_resources
+
+ARMS = {
+    "hybrid_verify": {"mode": "hybrid", "verify": True},
+    "hybrid_noverify": {"mode": "hybrid", "verify": False},
+    "keyword_verify": {"mode": "keyword", "verify": True},
+    # Stress test: a weaker first-draft synthesizer prompt, with and without verify.
+    "naive_verify": {"mode": "hybrid", "verify": True, "prompt": "naive"},
+    "naive_noverify": {"mode": "hybrid", "verify": False, "prompt": "naive"},
+}
+DEFAULT_ARMS = ["hybrid_verify", "hybrid_noverify", "keyword_verify"]
+RESULTS_DIR = Path("evals/results")
+
+
+def make_target(res, verify: bool, mode: str, prompt: str = "strict"):
+    graph = build_graph(res, verify=verify)
+
+    def target(inputs: dict) -> dict:
+        q = inputs["question"]
+        cfg = run_config(res, q, mode, verify, source="eval")
+        cfg["metadata"]["prompt"] = prompt
+        cfg["tags"].append(f"prompt:{prompt}")
+        out = graph.invoke({"question": q}, config=cfg, context=RunContext(retrieval_mode=mode, prompt=prompt))
+        return {
+            "final_answer": out.get("final_answer", ""),
+            "status": out.get("status"),
+            "citations": out.get("citations", []),  # what the user was shown
+            "draft_citations": [c for cl in (out.get("draft") or {}).get("claims", []) for c in cl["citations"]],
+            "retrieved_ids": [d["id"] for d in out.get("retrieved", [])],
+            "queries": out.get("queries", []),
+            "verification_errors": (out.get("verification") or {}).get("errors"),
+        }
+
+    return target
+
+
+def summarize(rows: list[dict]) -> dict:
+    """Mean of each metric overall and per category (None scores skipped)."""
+    def agg(subset):
+        metrics = defaultdict(list)
+        for r in subset:
+            for k, v in r["scores"].items():
+                if v is not None:
+                    metrics[k].append(v)
+        out = {k: round(mean(v), 3) for k, v in metrics.items()}
+        out["n"] = len(subset)
+        out["hallucinated_citations_total"] = sum(r["scores"].get("hallucinated_citations") or 0 for r in subset)
+        out["attempted_bad_citations_total"] = sum(r["scores"].get("attempted_bad_citations") or 0 for r in subset)
+        out["caught_by_verify_total"] = out["attempted_bad_citations_total"] - out["hallucinated_citations_total"]
+        return out
+
+    by_cat = defaultdict(list)
+    for r in rows:
+        by_cat[r["category"]].append(r)
+    return {"overall": agg(rows), "by_category": {c: agg(v) for c, v in sorted(by_cat.items())},
+            "errors": sum(1 for r in rows if r["error"])}
+
+
+def run_arm(name: str, client: Client, settings: Settings, res, limit: int | None, concurrency: int,
+            dataset: str = "v1") -> dict:
+    dataset_name = DATASETS[dataset][0]
+    cfg = ARMS[name]
+    res.budget.reset()  # fresh budget per arm (counts real requests only; cache hits are free)
+    judge = res.models.structured(settings.judge_model, JudgeScores, "judge")
+    evaluators = make_code_evaluators(res.corpus) + [make_judge_evaluator(res.corpus, judge)]
+
+    data = client.list_examples(dataset_name=dataset_name, limit=limit) if limit else dataset_name
+    t0 = time.perf_counter()
+    results = client.evaluate(
+        make_target(res, cfg["verify"], cfg["mode"], cfg.get("prompt", "strict")),
+        data=data,
+        evaluators=evaluators,
+        experiment_prefix=name,
+        description=f"retrieval={cfg['mode']}, verify={cfg['verify']}, prompt={cfg.get('prompt', 'strict')}",
+        metadata={"arm": name, "retrieval_mode": cfg["mode"], "verify": cfg["verify"],
+                  "prompt": cfg.get("prompt", "strict"),
+                  "planner_model": settings.planner_model, "synth_model": settings.synth_model,
+                  "judge_model": settings.judge_model, "embeddings": settings.embeddings},
+        max_concurrency=concurrency,
+    )
+
+    rows = []
+    for row in results:
+        ex, run = row["example"], row["run"]
+        scores = {r.key: r.score for r in row["evaluation_results"]["results"]}
+        rows.append({
+            "question": ex.inputs["question"],
+            "category": ex.metadata.get("category"),
+            "topic": ex.metadata.get("topic"),
+            "status": (run.outputs or {}).get("status"),
+            "draft_citations": (run.outputs or {}).get("draft_citations"),
+            "verification_errors": (run.outputs or {}).get("verification_errors"),
+            "citations": (run.outputs or {}).get("citations"),
+            "error": run.error,
+            "scores": scores,
+        })
+    wait_for_all_tracers()
+
+    summary = {
+        "arm": name, "dataset": dataset_name, **cfg,
+        "experiment_name": results.experiment_name,
+        "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "models": {"planner": settings.planner_model, "synth": settings.synth_model, "judge": settings.judge_model},
+        "model_calls_used": res.budget.used,
+        "seconds": round(time.perf_counter() - t0, 1),
+        "summary": summarize(rows),
+        "rows": rows,
+    }
+    n_err = summary["summary"]["errors"]
+    if limit:
+        print("(smoke test: not exported)")
+    elif n_err:
+        # A run with errored examples is not a result: scores would silently cover a subset.
+        print(f"NOT EXPORTED: {n_err} example(s) errored. First error: {next(r['error'] for r in rows if r['error'])[:300]}")
+    else:
+        out_dir = RESULTS_DIR if dataset == "v1" else RESULTS_DIR / dataset
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arms", default=",".join(DEFAULT_ARMS), help=f"comma-separated, from {list(ARMS)}")
+    ap.add_argument("--dataset", default="v1", choices=list(DATASETS))
+    ap.add_argument("--limit", type=int, default=None, help="only the first N examples (smoke test)")
+    ap.add_argument("--concurrency", type=int, default=1, help="free-tier RPM limits: keep this low")
+    ap.add_argument("--no-cache", action="store_true", help="disable the on-disk LLM response cache")
+    args = ap.parse_args()
+
+    cache = None
+    if not args.no_cache:
+        cache = DiskLLMCache()
+        set_llm_cache(cache)  # global: every chat model checks it before sending a request
+    settings = Settings.from_env()
+    client = Client()
+    arms = args.arms.split(",")
+    res = load_resources(settings, with_dense=any(ARMS[a]["mode"] != "keyword" for a in arms))
+    for name in arms:
+        s = run_arm(name, client, settings, res, args.limit, args.concurrency, args.dataset)
+        cache_note = f", cache hits so far {cache.hits}" if cache else ""
+        print(f"\n=== {name}: {s['experiment_name']}  ({s['model_calls_used']} real model calls{cache_note}, {s['seconds']}s)")
+        print(json.dumps(s["summary"]["overall"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

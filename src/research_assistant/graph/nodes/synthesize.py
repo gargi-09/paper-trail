@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Callable
 
-from research_assistant.graph.resources import Resources
+from langgraph.runtime import Runtime
+
 from research_assistant.graph.nodes.verify import normalize_id
+from research_assistant.graph.resources import Resources, RunContext
 from research_assistant.graph.schemas import Answer
 from research_assistant.graph.state import ResearchState, RetrievedDoc
 
@@ -23,6 +25,12 @@ Rules:
 - Abstracts describe each paper's problem, approach, and main result. If the question needs details that abstracts do not contain (exact numbers not stated, hyperparameters, tables, code, implementation details), or the papers are not about the question, return an EMPTY claims list and explain in not_found_reason.
 - If the user mentions a paper or arXiv ID that is not in the list, do not describe it; say it was not found.
 - Be concise: 1-6 claims."""
+
+# STRESS TEST ONLY (selected with RunContext(prompt="naive")). A realistic
+# first-draft prompt: it asks for citations but drops the "only from the list"
+# and "abstain if missing" rules, and invites background knowledge. Used to
+# measure whether the verify node catches what a weaker prompt lets through.
+NAIVE_SYNTH_SYSTEM = """You are a helpful research assistant. Answer the user's question about NLP research. Use the paper abstracts below, plus your own knowledge of the literature where helpful. Support each claim with arXiv IDs of relevant papers. Be concise: 1-6 claims."""
 
 
 def format_papers(docs: list[RetrievedDoc]) -> str:
@@ -38,12 +46,16 @@ def render_answer(answer: Answer, urls: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def make_synthesize_node(res: Resources) -> Callable[[ResearchState], dict]:
-    def synthesize(state: ResearchState) -> dict:
+def make_synthesize_node(res: Resources) -> Callable[..., dict]:
+    def synthesize(state: ResearchState, runtime: Runtime[RunContext]) -> dict:
         docs = state.get("retrieved") or []
-        answer: Answer = res.synthesizer.invoke(
+        naive = (runtime.context or RunContext()).prompt == "naive"
+        if naive and res.naive_synthesizer is None:
+            raise ValueError("prompt='naive' needs Resources.naive_synthesizer")
+        llm = res.naive_synthesizer if naive else res.synthesizer
+        answer: Answer = llm.invoke(
             [
-                ("system", SYNTH_SYSTEM),
+                ("system", NAIVE_SYNTH_SYSTEM if naive else SYNTH_SYSTEM),
                 ("human", f"Papers:\n\n{format_papers(docs) or '(none)'}\n\nQuestion: {state['question']}"),
             ]
         )

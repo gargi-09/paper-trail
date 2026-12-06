@@ -25,15 +25,30 @@ class Settings:
     max_model_calls: int
     corpus_path: Path
     top_k: int  # papers handed to the synthesizer
+    # Requests/minute to pace each model at, e.g. "gemini-3.8-flash=4,gemini-3.5-flash-lite=12".
+    # Keep these below the provider's limit (free-tier limits are per model).
+    model_rpm: dict[str, float]
+    default_rpm: float
+
+    def rpm_for(self, spec: str) -> float:
+        model = spec.split(":", 1)[-1]
+        return self.model_rpm.get(model, self.default_rpm)
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            planner_model=os.getenv("PLANNER_MODEL", "google_genai:gemini-3.5-flash-lite"),
-            synth_model=os.getenv("SYNTH_MODEL", "google_genai:gemini-3.8-flash"),
-            judge_model=os.getenv("JUDGE_MODEL", "google_genai:gemini-3.5-flash-lite"),
+            planner_model=os.getenv("PLANNER_MODEL", "google_genai:gemini-3.1-flash-lite"),
+            synth_model=os.getenv("SYNTH_MODEL", "google_genai:gemini-3.5-flash-lite"),
+            judge_model=os.getenv("JUDGE_MODEL", "google_genai:gemma-4-26b-a4b-it"),
             embeddings=os.getenv("EMBEDDINGS", "hf:BAAI/bge-small-en-v1.5"),
             max_model_calls=int(os.getenv("MAX_MODEL_CALLS", "150")),
             corpus_path=Path(os.getenv("CORPUS_PATH", "data/papers.jsonl")),
             top_k=int(os.getenv("TOP_K", "8")),
+            model_rpm=_parse_rpm(os.getenv("MODEL_RPM", "gemini-3.1-flash-lite=12,gemini-3.5-flash-lite=12,gemma-4-26b-a4b-it=8,gemini-3.8-flash=4")),
+            default_rpm=float(os.getenv("DEFAULT_RPM", "4")),
         )
+
+
+def _parse_rpm(raw: str) -> dict[str, float]:
+    pairs = (item.split("=", 1) for item in raw.split(",") if "=" in item)
+    return {k.strip(): float(v) for k, v in pairs}

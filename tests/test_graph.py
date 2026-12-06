@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from research_assistant.budget import BudgetExceeded, CallBudget
+from research_assistant.budget import BudgetedRateLimiter, BudgetExceeded, CallBudget
 from research_assistant.corpus import Corpus, PaperRecord
 from research_assistant.graph import Resources, RunContext, build_graph
 from research_assistant.graph.nodes.fallback import NOT_FOUND
@@ -92,6 +92,28 @@ def test_without_verify_model_abstention_is_reported():
     assert out["status"] == "abstained_by_model"
 
 
+def test_naive_prompt_uses_naive_synthesizer_and_verify_catches_outside_citation():
+    # Simulates the stress test: the naive prompt lets the model cite Self-RAG
+    # (real, but not retrieved/not in corpus). Verify must route it to fallback.
+    seen = {}
+
+    def naive(msgs):
+        seen["system"] = msgs[0][1]
+        return Answer(claims=[Claim(text="Self-RAG uses reflection tokens.", citations=["2310.11511"])])
+
+    res = make_resources(GOOD)
+    res.naive_synthesizer = RunnableLambda(naive)
+    naive_ctx = RunContext(retrieval_mode="keyword", top_k=3, prompt="naive")
+
+    out = build_graph(res).invoke({"question": "Explain Self-RAG"}, context=naive_ctx)
+    assert "own knowledge" in seen["system"]  # naive prompt was used
+    assert out["status"] == "fallback"
+    assert any(e.startswith("not_retrieved: 2310.11511") for e in out["verification"]["errors"])
+
+    out_nv = build_graph(res, verify=False).invoke({"question": "Explain Self-RAG"}, context=naive_ctx)
+    assert out_nv["status"] == "answered" and out_nv["citations"] == ["2310.11511"]  # shown to user
+
+
 def test_mentioned_real_id_is_pinned_and_fake_id_is_not():
     out = ask(GOOD, question="Summarize 2501.00003 and 2599.00000")
     ids = [d["id"] for d in out["retrieved"]]
@@ -101,19 +123,37 @@ def test_mentioned_real_id_is_pinned_and_fake_id_is_not():
 
 def test_budget_fails_closed():
     budget = CallBudget(max_calls=2)
-    budget.on_chat_model_start({}, [])
-    budget.on_chat_model_start({}, [])
+    budget.spend()
+    budget.spend()
     with pytest.raises(BudgetExceeded):
-        budget.on_chat_model_start({}, [])
+        budget.spend()
     assert budget.used == 2 and budget.remaining == 0
 
 
-def test_budget_blocks_a_real_chat_model_call():
-    # Proves raise_error=True propagates through LangChain's callback manager.
+def fake_model(budget, cache=None):
     from langchain_core.language_models import GenericFakeChatModel
 
+    limiter = BudgetedRateLimiter(budget, requests_per_minute=6000)  # fast for tests
+    return GenericFakeChatModel(messages=iter(["one", "two", "three"]), rate_limiter=limiter, cache=cache)
+
+
+def test_budget_blocks_a_real_chat_model_call():
     budget = CallBudget(max_calls=1)
-    model = GenericFakeChatModel(messages=iter(["one", "two"]), callbacks=[budget])
+    model = fake_model(budget)
     assert model.invoke("hi").content == "one"
     with pytest.raises(BudgetExceeded):
         model.invoke("hi again")
+
+
+def test_cache_hits_are_free(tmp_path):
+    # The rate limiter (and so the budget) is only consulted on a cache miss.
+    from evals.llm_cache import DiskLLMCache
+
+    budget = CallBudget(max_calls=1)
+    cache = DiskLLMCache(tmp_path)
+    model = fake_model(budget, cache=cache)
+    assert model.invoke("same prompt").content == "one"
+    assert model.invoke("same prompt").content == "one"  # replayed, not "two"
+    assert budget.used == 1 and cache.hits == 1
+    # A fresh cache object over the same folder still hits (persists across runs).
+    assert fake_model(CallBudget(0), cache=DiskLLMCache(tmp_path)).invoke("same prompt").content == "one"
