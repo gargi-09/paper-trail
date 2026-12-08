@@ -30,6 +30,8 @@ def run_config(res: Resources, question: str, mode: str, verify: bool, source: s
             "question": question,
             "planner_model": res.planner_model,
             "synth_model": res.synth_model,
+            "planner_backup": res.planner_backup,
+            "synth_backup": res.synth_backup,
             "retrieval_mode": mode,
             "verify": verify,
             "source": source,

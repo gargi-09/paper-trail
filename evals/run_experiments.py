@@ -30,6 +30,7 @@ import json
 import os
 import time
 from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean
@@ -260,7 +261,8 @@ def main() -> None:
     if not args.no_cache:
         cache = DiskLLMCache()
         set_llm_cache(cache)  # global: every chat model checks it before sending a request
-    settings = Settings.from_env()
+    # No backup models in experiments: every score must belong to the one model the arm names.
+    settings = replace(Settings.from_env(), planner_backup=None, synth_backup=None)
     client = Client()
     arms = args.arms.split(",")
     res = load_resources(settings, with_dense=any(ARMS[a]["mode"] != "keyword" for a in arms))

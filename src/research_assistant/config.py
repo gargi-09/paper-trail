@@ -34,6 +34,10 @@ class Settings:
     default_rpm: float
     # Retries on transient provider errors (Google's 503 "high demand"), with backoff.
     max_retries: int = 4
+    # Backup models: used only when the main model fails (busy or out of quota). Free-tier
+    # models are served from separate capacity, so one is often up while the other is busy.
+    planner_backup: str | None = None
+    synth_backup: str | None = None
 
     def rpm_for(self, spec: str) -> float:
         provider, _, model = spec.partition(":")
@@ -55,6 +59,8 @@ class Settings:
             model_rpm=_parse_rpm(os.getenv("MODEL_RPM", "gemini-3.1-flash-lite=12,gemini-3.5-flash-lite=12,gemma-4-26b-a4b-it=8,gemini-3.8-flash=4")),
             default_rpm=float(os.getenv("DEFAULT_RPM", "4")),
             max_retries=int(os.getenv("MODEL_MAX_RETRIES", "4")),
+            planner_backup=os.getenv("PLANNER_BACKUP_MODEL", "google_genai:gemini-3.5-flash-lite") or None,
+            synth_backup=os.getenv("SYNTH_BACKUP_MODEL", "google_genai:gemini-3.1-flash-lite") or None,
         )
 
 

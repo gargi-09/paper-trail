@@ -156,7 +156,23 @@ The 7 recorded examples always work, even after a limit is hit. Limits, cheapest
 | Session cap | `APP_SESSION_LIMIT` live questions per visitor session (default 5) |
 | Call budget | A hard model-call budget inside the rate limiter, which fails closed |
 
-Live runs are traced to LangSmith with the tag `source:app`.
+A question that fails before answering (for example, Google's model is busy) doesn't
+count against either cap.
+
+**When Google is busy.** Free-tier models sometimes return `503 UNAVAILABLE` ("high
+demand"): Google's capacity, not our quota. The app retries with backoff, then hands the
+same step to a **backup model** (planner `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite`,
+synthesizer the other way round), using LangChain's `with_fallbacks`. The two run on
+separate capacity, and the backup costs nothing unless the main model fails. Both
+attempts show in the trace. Experiments turn backups off, so every score belongs to
+the one model an arm names. Set `PLANNER_BACKUP_MODEL` / `SYNTH_BACKUP_MODEL` to change
+them, or to an empty value to turn them off.
+
+**Scoring live traffic.** Live runs are traced to LangSmith with the tag `source:app`,
+and each one gets the eval suite's code checks attached as feedback (`answered`,
+`citation_validity`, `hallucinated_citations`, `attempted_bad_citations`,
+`verify_passed`), plus the visitor's thumbs up/down as `user_rating`. No extra model
+calls: the checks run on the finished record.
 
 ### Deploying (Streamlit Community Cloud, free)
 

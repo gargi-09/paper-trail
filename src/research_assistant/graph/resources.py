@@ -62,12 +62,33 @@ class ModelFactory:
         )
 
     def structured(self, spec: str, schema: type, role: str, use_cache: bool = True,
-                   max_retries: int = 2) -> Runnable:
-        """chat model -> structured output, with a readable run name in traces."""
+                   max_retries: int = 2, backup: str | None = None) -> Runnable:
+        """chat model -> structured output, with a readable run name in traces.
+
+        With ``backup``, a failure of ``spec`` (after a couple of quick retries) hands the
+        same input to the backup model, which gets the full ``max_retries``.
+        """
+        if not backup or backup == spec:
+            return self._structured(spec, schema, role, use_cache, max_retries)
+        primary = self._structured(spec, schema, role, use_cache, min(max_retries, 2))
+        fallback = self._structured(backup, schema, f"{role}-backup", use_cache, max_retries)
+        return with_backup(primary, fallback, role)
+
+    def _structured(self, spec: str, schema: type, role: str, use_cache: bool, max_retries: int) -> Runnable:
         model = self.chat(spec, use_cache=use_cache, max_retries=max_retries)
         return model.with_structured_output(schema).with_config(
             {"run_name": f"{role}-llm", "metadata": {"model": spec, "role": role}}
         )
+
+
+def with_backup(primary: Runnable, backup: Runnable, role: str) -> Runnable:
+    """Try ``primary``; if it raises, run the same input on ``backup``.
+
+    LangChain's ``with_fallbacks``. Both attempts appear in the trace, so you can see
+    when the backup answered and why. Our own call budget still stops both: the
+    backup's rate limiter refuses before any request is sent.
+    """
+    return primary.with_fallbacks([backup]).with_config({"run_name": f"{role}-with-backup"})
 
 
 @dataclass
@@ -78,6 +99,8 @@ class Resources:
     synthesizer: Runnable  # input: messages -> Answer
     planner_model: str  # names, for trace metadata
     synth_model: str
+    planner_backup: str | None = None
+    synth_backup: str | None = None
     budget: CallBudget | None = None
     models: ModelFactory | None = field(default=None, repr=False)
     naive_synthesizer: Runnable | None = None  # stress-test prompt variant (same model)
@@ -97,12 +120,16 @@ def load_resources(settings: Settings | None = None, with_dense: bool = True) ->
     return Resources(
         corpus=corpus,
         retriever=HybridRetriever(bm25, dense),
-        planner=models.structured(settings.planner_model, SearchPlan, "planner", max_retries=settings.max_retries),
-        synthesizer=models.structured(settings.synth_model, Answer, "synthesizer", max_retries=settings.max_retries),
+        planner=models.structured(settings.planner_model, SearchPlan, "planner", max_retries=settings.max_retries,
+                                  backup=settings.planner_backup),
+        synthesizer=models.structured(settings.synth_model, Answer, "synthesizer", max_retries=settings.max_retries,
+                                      backup=settings.synth_backup),
         planner_model=settings.planner_model,
         synth_model=settings.synth_model,
+        planner_backup=settings.planner_backup,
+        synth_backup=settings.synth_backup,
         budget=budget,
         models=models,
         naive_synthesizer=models.structured(settings.synth_model, NaiveAnswer, "synthesizer-naive",
-                                            max_retries=settings.max_retries),
+                                            max_retries=settings.max_retries, backup=settings.synth_backup),
     )
