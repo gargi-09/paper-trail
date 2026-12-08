@@ -38,3 +38,12 @@ def test_use_cache_false_sets_cache_off_on_that_model_only():
 
     assert chat_model(cached).cache is None  # uses the global cache
     assert chat_model(uncached).cache is False  # bypasses it
+
+
+def test_unit_tests_do_not_send_traces_to_langsmith():
+    # .env turns tracing on for real runs; tests/conftest.py turns it off here.
+    from langsmith.utils import tracing_is_enabled
+
+    import research_assistant.config  # noqa: F401  (loads .env)
+
+    assert not tracing_is_enabled()
