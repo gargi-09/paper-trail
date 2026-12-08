@@ -15,6 +15,9 @@ from dotenv import load_dotenv
 
 load_dotenv()  # no-op in production, where real env vars are set
 
+LOCAL_PROVIDERS = {"ollama"}
+LOCAL_RPM = 600.0  # effectively unpaced; the call budget still applies
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -31,8 +34,11 @@ class Settings:
     default_rpm: float
 
     def rpm_for(self, spec: str) -> float:
-        model = spec.split(":", 1)[-1]
-        return self.model_rpm.get(model, self.default_rpm)
+        provider, _, model = spec.partition(":")
+        if model in self.model_rpm:
+            return self.model_rpm[model]
+        # A local model (Ollama) has no provider quota; it's only limited by the machine.
+        return LOCAL_RPM if provider in LOCAL_PROVIDERS else self.default_rpm
 
     @classmethod
     def from_env(cls) -> "Settings":

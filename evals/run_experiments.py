@@ -5,11 +5,14 @@ Arms:
   hybrid_verify     baseline: hybrid retrieval + verify node
   hybrid_noverify   same, without verify (measures what verify is worth)
   keyword_verify    keyword-only retrieval + verify (measures what hybrid is worth)
+  synth_*           model comparison (Phase 2): same graph, only the synthesizer
+                    model changes; its calls bypass the cache so latency is real
 
 Usage:
   uv run python -m evals.run_experiments --arms hybrid_verify --limit 3   # smoke test
   uv run python -m evals.run_experiments                                   # default 3 arms
   uv run python -m evals.run_experiments --dataset v2 --arms naive_verify,naive_noverify  # stress test
+  uv run python -m evals.run_experiments --arms synth_gemini_31_flash_lite,synth_llama31_8b  # model comparison
 
 Each arm gets a fresh model-call budget (MAX_MODEL_CALLS) that fails closed.
 Results are also exported to evals/results/<arm>.json (for the README and the
@@ -34,9 +37,11 @@ from langsmith import Client
 from evals.dataset import DATASETS
 from evals.evaluators import JudgeScores, make_code_evaluators, make_judge_evaluator
 from evals.llm_cache import DiskLLMCache
+from research_assistant.app_support.recorder import run_with_steps
 from research_assistant.cli import run_config
 from research_assistant.config import Settings
 from research_assistant.graph import RunContext, build_graph, load_resources
+from research_assistant.graph.schemas import Answer
 
 ARMS = {
     "hybrid_verify": {"mode": "hybrid", "verify": True},
@@ -46,6 +51,17 @@ ARMS = {
     "naive_verify": {"mode": "hybrid", "verify": True, "prompt": "naive"},
     "naive_noverify": {"mode": "hybrid", "verify": False, "prompt": "naive"},
 }
+# Model comparison (Phase 2): hybrid + verify + strict prompt, only the synthesizer differs.
+# gemini-3.8-flash is left out: its free tier allows 20 requests/day, fewer than one run needs.
+SYNTH_MODELS = {
+    "synth_gemini_35_flash_lite": "google_genai:gemini-3.5-flash-lite",  # production model
+    "synth_gemini_31_flash_lite": "google_genai:gemini-3.1-flash-lite",
+    "synth_gemma4_26b": "google_genai:gemma-4-26b-a4b-it",  # also the judge: see README caveat
+    "synth_llama31_8b": "ollama:llama3.1:8b",  # local, on this laptop's CPU
+    "synth_qwen3_4b": "ollama:qwen3:4b-instruct-2507-q4_K_M",  # local
+}
+for _name, _spec in SYNTH_MODELS.items():
+    ARMS[_name] = {"mode": "hybrid", "verify": True, "synth_model": _spec, "group": "models"}
 DEFAULT_ARMS = ["hybrid_verify", "hybrid_noverify", "keyword_verify"]
 RESULTS_DIR = Path("evals/results")
 
@@ -58,7 +74,10 @@ def make_target(res, verify: bool, mode: str, prompt: str = "strict"):
         cfg = run_config(res, q, mode, verify, source="eval")
         cfg["metadata"]["prompt"] = prompt
         cfg["tags"].append(f"prompt:{prompt}")
-        out = graph.invoke({"question": q}, config=cfg, context=RunContext(retrieval_mode=mode, prompt=prompt))
+        # Stream instead of invoke: same result, plus how long each node took.
+        rec = run_with_steps(graph, q, RunContext(retrieval_mode=mode, prompt=prompt), verify=verify, config=cfg)
+        out = rec
+        step_ms = {s["node"]: s["ms"] for s in rec["steps"]}
         return {
             "final_answer": out.get("final_answer", ""),
             "status": out.get("status"),
@@ -67,6 +86,8 @@ def make_target(res, verify: bool, mode: str, prompt: str = "strict"):
             "retrieved_ids": [d["id"] for d in out.get("retrieved", [])],
             "queries": out.get("queries", []),
             "verification_errors": (out.get("verification") or {}).get("errors"),
+            "synth_ms": step_ms.get("synthesize"),
+            "total_ms": rec["total_ms"],
         }
 
     return target
@@ -87,11 +108,15 @@ def summarize(rows: list[dict]) -> dict:
         out["caught_by_verify_total"] = out["attempted_bad_citations_total"] - out["hallucinated_citations_total"]
         return out
 
+    synth = sorted(r["synth_ms"] for r in rows if r.get("synth_ms") is not None)
+    latency = ({"synth_ms_median": synth[len(synth) // 2], "synth_ms_p90": synth[int(len(synth) * 0.9) - 1 if len(synth) >= 10 else -1],
+                "n_timed": len(synth)} if synth else None)
+
     by_cat = defaultdict(list)
     for r in rows:
         by_cat[r["category"]].append(r)
     return {"overall": agg(rows), "by_category": {c: agg(v) for c, v in sorted(by_cat.items())},
-            "errors": sum(1 for r in rows if r["error"])}
+            "errors": sum(1 for r in rows if r["error"]), "latency": latency}
 
 
 def run_arm(name: str, client: Client, settings: Settings, res, limit: int | None, concurrency: int,
@@ -99,6 +124,12 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
     dataset_name = DATASETS[dataset][0]
     cfg = ARMS[name]
     res.budget.reset()  # fresh budget per arm (counts real requests only; cache hits are free)
+    synth_model = cfg.get("synth_model", settings.synth_model)
+    default_synth = res.synthesizer
+    if "synth_model" in cfg:  # model comparison: a fresh, uncached synthesizer for this arm
+        # More retries: free-tier models return transient 503s under load. Retry time counts
+        # toward latency (users wait through it too); the summary reports the median.
+        res.synthesizer = res.models.structured(synth_model, Answer, "synthesizer", use_cache=False, max_retries=6)
     judge = res.models.structured(settings.judge_model, JudgeScores, "judge")
     evaluators = make_code_evaluators(res.corpus) + [make_judge_evaluator(res.corpus, judge)]
 
@@ -112,7 +143,7 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
         description=f"retrieval={cfg['mode']}, verify={cfg['verify']}, prompt={cfg.get('prompt', 'strict')}",
         metadata={"arm": name, "retrieval_mode": cfg["mode"], "verify": cfg["verify"],
                   "prompt": cfg.get("prompt", "strict"),
-                  "planner_model": settings.planner_model, "synth_model": settings.synth_model,
+                  "planner_model": settings.planner_model, "synth_model": synth_model,
                   "judge_model": settings.judge_model, "embeddings": settings.embeddings},
         max_concurrency=concurrency,
     )
@@ -129,16 +160,18 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
             "draft_citations": (run.outputs or {}).get("draft_citations"),
             "verification_errors": (run.outputs or {}).get("verification_errors"),
             "citations": (run.outputs or {}).get("citations"),
+            "synth_ms": (run.outputs or {}).get("synth_ms"),
             "error": run.error,
             "scores": scores,
         })
     wait_for_all_tracers()
+    res.synthesizer = default_synth
 
     summary = {
         "arm": name, "dataset": dataset_name, **cfg,
         "experiment_name": results.experiment_name,
         "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "models": {"planner": settings.planner_model, "synth": settings.synth_model, "judge": settings.judge_model},
+        "models": {"planner": settings.planner_model, "synth": synth_model, "judge": settings.judge_model},
         "model_calls_used": res.budget.used,
         "seconds": round(time.perf_counter() - t0, 1),
         "summary": summarize(rows),
@@ -151,7 +184,8 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
         # A run with errored examples is not a result: scores would silently cover a subset.
         print(f"NOT EXPORTED: {n_err} example(s) errored. First error: {next(r['error'] for r in rows if r['error'])[:300]}")
     else:
-        out_dir = RESULTS_DIR if dataset == "v1" else RESULTS_DIR / dataset
+        base = RESULTS_DIR / cfg["group"] if cfg.get("group") else RESULTS_DIR
+        out_dir = base if (dataset == "v1" and not cfg.get("group")) else base / dataset
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

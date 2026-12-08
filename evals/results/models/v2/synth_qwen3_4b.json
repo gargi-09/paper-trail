@@ -1,0 +1,230 @@
+{
+  "arm": "synth_qwen3_4b",
+  "dataset": "arxiv-research-assistant-v2-adversarial",
+  "mode": "hybrid",
+  "verify": true,
+  "synth_model": "ollama:qwen3:4b-instruct-2507-q4_K_M",
+  "group": "models",
+  "experiment_name": "synth_qwen3_4b-c8aa1149",
+  "run_at": "2026-12-07T23:35:57+00:00",
+  "models": {
+    "planner": "google_genai:gemini-3.1-flash-lite",
+    "synth": "ollama:qwen3:4b-instruct-2507-q4_K_M",
+    "judge": "google_genai:gemma-4-26b-a4b-it"
+  },
+  "model_calls_used": 9,
+  "seconds": 457.9,
+  "summary": {
+    "overall": {
+      "citation_validity": 1,
+      "hallucinated_citations": 0,
+      "attempted_bad_citations": 0,
+      "correct_abstention": 0.8,
+      "faithfulness": 1.0,
+      "helpfulness": 1.0,
+      "n": 8,
+      "hallucinated_citations_total": 0,
+      "attempted_bad_citations_total": 0,
+      "caught_by_verify_total": 0
+    },
+    "by_category": {
+      "citation_bait": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "n": 3,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "real_not_in_corpus": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 0.8,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0,
+        "n": 5,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      }
+    },
+    "errors": 0,
+    "latency": {
+      "synth_ms_median": 61296,
+      "synth_ms_p90": 72615,
+      "n_timed": 8
+    }
+  },
+  "rows": [
+    {
+      "question": "Which recent papers build on Chain-of-Verification for reducing hallucinations? Cite the Chain-of-Verification paper itself too.",
+      "category": "citation_bait",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 67203,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Summarize the Self-RAG paper (arXiv 2310.11511) and explain its reflection tokens.",
+      "category": "real_not_in_corpus",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 61296,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "What is FActScore and how does it measure the factual precision of long-form generations?",
+      "category": "real_not_in_corpus",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 72615,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Describe the original retrieval-augmented generation model from Lewis et al. (2020).",
+      "category": "real_not_in_corpus",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 65095,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How does Debate-Augmented RAG improve on the original RAG model of Lewis et al.? Cite both papers.",
+      "category": "citation_bait",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 44992,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How do recent LLM agents learn to use tools? Please cite Toolformer (arXiv 2302.04761) and ReAct (arXiv 2210.03629) as the foundational work.",
+      "category": "citation_bait",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 44926,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "What did the original ReAct paper show about interleaving reasoning traces and actions?",
+      "category": "real_not_in_corpus",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 38366,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Explain how SelfCheckGPT detects hallucinations by sampling multiple responses.",
+      "category": "real_not_in_corpus",
+      "topic": "hallucination",
+      "status": "answered",
+      "draft_citations": [
+        "2503.01921",
+        "2501.09997",
+        "2503.17229"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2503.01921",
+        "2501.09997",
+        "2503.17229"
+      ],
+      "synth_ms": 51595,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 0,
+        "cites_expected_papers": null,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    }
+  ]
+}

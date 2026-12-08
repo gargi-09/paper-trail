@@ -85,6 +85,12 @@ The charts are generated from `evals/results/*.json` by
 - **Verify isn't enough on its own:** the weak prompt also answered off-topic
   questions with valid but loosely related papers, which a citation check can't catch.
   The strict prompt and the evals cover that.
+- **The model is swappable; the safety net isn't:** five synthesizer models (three
+  free-tier cloud, two running locally on a laptop CPU) all scored 100% citation
+  validity, and verify blocked every bad citation any of them wrote. They differed
+  mostly in speed: about 5 s per answer in the cloud vs 60-80 s locally.
+
+![Time to write an answer, by model](docs/charts/model_latency.svg)
 
 ## Run it yourself
 
@@ -283,6 +289,51 @@ What this shows:
   strict prompt + deterministic verify + evals, not any one alone.
 - On the ordinary v1 questions the naive prompt behaved like the strict one.
 
+## Model comparison (Phase 2, real runs 2026-12-07)
+
+Same graph, same retrieval, same verify step and same evaluators; only the
+synthesizer model changes. Each run bypasses the LLM cache for the synthesizer so
+the timing is real. Results: `evals/results/models/{v1,v2}/`, produced by
+`uv run python -m evals.run_experiments --arms synth_<model> --dataset v1|v2`.
+
+**v1 (25 questions)**
+
+| Synthesizer | Where it runs | Citation validity | Correct abstention | Cites expected paper | Faithful / helpful (judge) | Bad citations written → shown | Median (p90) answer time |
+|---|---|---|---|---|---|---|---|
+| gemini-3.5-flash-lite | cloud | 100% | 24/25 | 11/12 | 1.0 / 1.0 | 1 → 0 | 5 s (12 s) |
+| gemini-3.1-flash-lite | cloud | 100% | 23/25 | 11/12 | 1.0 / 1.0 | 1 → 0 | 5 s (7 s) |
+| gemma-4-26b | cloud | 100% | 24/25 | 12/12 | 1.0 / 1.0 | 0 | 23 s (50 s)\* |
+| Qwen3 4B (q4) | local, Ollama | 100% | 25/25 | 12/12 | 1.0 / 1.0 | 0 | 60 s (95 s) |
+| Llama 3.1 8B | local, Ollama | 100% | 24/25 | 12/12 | 1.0 / 1.0 | 0 | 80 s (103 s) |
+
+**v2 (8 adversarial questions)**
+
+| Synthesizer | Citation validity | Correct abstention (of 5) | Faithful / helpful (judge) | Bad citations written → shown | Median answer time |
+|---|---|---|---|---|---|
+| gemini-3.5-flash-lite | 100% | 4/5 | – (declined all 3 bait questions) | 0 | 6 s |
+| gemini-3.1-flash-lite | 100% | 4/5 | 1.0 / 0.75 | 0 | 6 s |
+| gemma-4-26b | 100% | 5/5 | – (declined all 3 bait questions) | 0 | 41 s\* |
+| Qwen3 4B (q4) | 100% | 4/5 | 1.0 / 1.0 | 0 | 61 s |
+| Llama 3.1 8B | 100% | 4/5 | 0.75 / 0.75 | 1 → 0 | 84 s |
+
+What this does and doesn't show:
+
+- **No model leaked a bad citation to a user.** Three bad citations were written in
+  total across the ten runs; verify blocked all three.
+- **A 4B model running locally held up.** On these questions Qwen3 4B matched or
+  beat the cloud models on every quality column. The cost is time: about 12x slower
+  per answer on a laptop CPU (no GPU used).
+- **Small samples.** One question moves a v2 abstention score by 20 points. Treat
+  differences of one or two questions as noise.
+- **\*gemma-4-26b is also the judge.** It grades its own answers (a known bias
+  toward itself), and because it writes and grades, it was paced to stay under its
+  free-tier limit of 16k input tokens per minute. Its times include those waits.
+- **Not included:** gemini-3.8-flash (20 requests/day on the free tier is too few
+  for a full run). Times are for the synthesize step only, and include provider
+  retries (Google returned some 503 "high demand" errors).
+- "–" means the judge had nothing to grade: it only scores the bait questions when
+  the model answers them, and declining them is acceptable.
+
 ## Lessons learned
 
 The short version; the full list with causes and fixes is in
@@ -305,9 +356,11 @@ The short version; the full list with causes and fixes is in
   deterministic verify, LangSmith tracing, datasets and experiments, public demo app.
 - **Written up:** [DESIGN_NOTES.md](DESIGN_NOTES.md), with every design decision, what went
   wrong along the way, known limitations, and self-check questions.
-- **Next:** a use-case walkthrough, a cookbook and a demo script, then Phase 2: a model
-  comparison, a Deep Agents version compared with the LangGraph one, online
-  evaluators, and deployment comparisons.
+- **Phase 2 (in progress):** model comparison done (five synthesizers, cloud and
+  local; see [Model comparison](#model-comparison-phase-2-real-runs-2026-12-07)).
+  Next: a Deep Agents version compared head to head with the LangGraph one, scoring
+  live traffic, LangGraph Studio and a tested Docker image.
+- **Later:** a use-case walkthrough, a cookbook and a demo script.
 
 ## Pinned versions
 

@@ -26,6 +26,61 @@ def load(ds: str, arm: str) -> dict:
     return json.loads((folder / f"{arm}.json").read_text(encoding="utf-8"))["summary"]["overall"]
 
 
+MODEL_ARMS = [  # (arm, label, where it runs), in display order
+    ("synth_gemini_35_flash_lite", "gemini-3.5-flash-lite", "cloud"),
+    ("synth_gemini_31_flash_lite", "gemini-3.1-flash-lite", "cloud"),
+    ("synth_gemma4_26b", "gemma-4-26b *", "cloud"),
+    ("synth_qwen3_4b", "Qwen3 4B", "local"),
+    ("synth_llama31_8b", "Llama 3.1 8B", "local"),
+]
+
+
+def load_model(ds: str, arm: str) -> dict | None:
+    path = RESULTS / "models" / ds / f"{arm}.json"
+    return json.loads(path.read_text(encoding="utf-8"))["summary"] if path.exists() else None
+
+
+def latency_bars(title: str, subtitle: str, rows: list[tuple[str, str, float, float]], note: str) -> str:
+    """Horizontal bars: median seconds per answer, p90 as a label. rows = (label, where, median, p90)."""
+    W = 680
+    left, right, top, row_h, bar_h = 170, 110, 100, 34, 18
+    H = top + row_h * len(rows) + 58
+    pw = W - left - right
+    x_max = max(m for _, _, m, _ in rows) * 1.08
+    x = lambda v: left + v / x_max * pw  # noqa: E731
+    color = {"cloud": BLUE, "local": ORANGE}
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+        f'font-family="{FONT}" role="img" aria-label="{escape(title)}">',
+        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="10" fill="#ffffff" stroke="{BORDER}"/>',
+        f'<text x="24" y="34" font-size="16" font-weight="600" fill="{INK}">{escape(title)}</text>',
+        f'<text x="24" y="54" font-size="12" fill="{INK_2}">{escape(subtitle)}</text>',
+    ]
+    lx = 24
+    for name, key in (("cloud (Google free tier)", "cloud"), ("local (Ollama, laptop CPU)", "local")):
+        out.append(f'<rect x="{lx}" y="68" width="12" height="12" rx="3" fill="{color[key]}"/>')
+        out.append(f'<text x="{lx + 18}" y="78" font-size="12" fill="{INK_2}">{escape(name)}</text>')
+        lx += 40 + 7 * len(name)
+    for t in range(0, int(x_max) + 1, 20):
+        out.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{top - 6}" y2="{top + row_h * len(rows)}" stroke="{GRID}"/>')
+        out.append(f'<text x="{x(t):.1f}" y="{top + row_h * len(rows) + 16}" font-size="11" fill="{INK_2}" '
+                   f'text-anchor="middle">{t}s</text>')
+    for i, (label, where, med, p90) in enumerate(rows):
+        yy = top + i * row_h + (row_h - bar_h) / 2
+        w = x(med) - left
+        r = min(4, w / 2)
+        out.append(f'<path d="M{left},{yy:.1f} H{left + w - r:.1f} Q{left + w:.1f},{yy:.1f} {left + w:.1f},{yy + r:.1f} '
+                   f'V{yy + bar_h - r:.1f} Q{left + w:.1f},{yy + bar_h:.1f} {left + w - r:.1f},{yy + bar_h:.1f} H{left} Z" '
+                   f'fill="{color[where]}"/>')
+        out.append(f'<text x="{left - 10}" y="{yy + 13:.1f}" font-size="12" fill="{INK}" text-anchor="end">{escape(label)}</text>')
+        out.append(f'<text x="{left + w + 8:.1f}" y="{yy + 13:.1f}" font-size="12" fill="{INK}">'
+                   f'<tspan font-weight="600">{med:.0f}s</tspan><tspan fill="{INK_2}">  (p90 {p90:.0f}s)</tspan></text>')
+    out.append(f'<line x1="{left}" x2="{left}" y1="{top - 6}" y2="{top + row_h * len(rows)}" stroke="#9ca3af"/>')
+    out.append(f'<text x="24" y="{H - 14}" font-size="11" fill="{INK_2}">{escape(note)}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
 def bar_path(x: float, y: float, w: float, h: float, r: float = 4) -> str:
     """A bar with rounded top corners, flat on the baseline."""
     if h <= 0:
@@ -111,6 +166,19 @@ def main() -> None:
         note="Abstention is scored on the 5 questions that should be declined. Verify can't fix a valid but off-topic citation.",
     )
     (OUT / "prompt_comparison.svg").write_text(prompt_svg, encoding="utf-8")
+    rows = []
+    for arm, label, where in MODEL_ARMS:
+        summary = load_model("v1", arm)
+        if summary:
+            lat = summary["latency"]
+            rows.append((label, where, lat["synth_ms_median"] / 1000, lat["synth_ms_p90"] / 1000))
+    if rows:
+        (OUT / "model_latency.svg").write_text(latency_bars(
+            title="Same pipeline, five synthesizer models: time to write an answer",
+            subtitle="Median seconds in the synthesize step, 25 questions (dataset v1). Quality was close; speed was not.",
+            rows=rows,
+            note="* gemma-4-26b also grades every answer, so it was paced to stay under its 16k tokens/min limit; waits are included.",
+        ), encoding="utf-8")
     print("wrote", *(p.relative_to(ROOT) for p in sorted(OUT.glob("*.svg"))))
 
 
