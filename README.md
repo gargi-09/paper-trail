@@ -25,7 +25,8 @@ and **LangSmith** (tracing, datasets, experiments).
 | **Examples → "…verify OFF"** | Same model output with verify removed: the unchecked citations reach the user |
 | **Examples → "A paper that doesn't exist"** | A fake arXiv ID: it declines and shows the closest real papers |
 | **Ask your own** | A live run (limited per day), with progress streamed node by node |
-| **Eval results** tab | The real experiment numbers below, as tables and charts |
+| **Ask your own → Advanced settings → Engine: Deep Agent** | The same question answered by a Deep Agent that picks its own searches, checked by the same verify step |
+| **Eval results** tab | The real experiment numbers below, as tables and charts, including the model comparison and the engine head-to-head |
 | **How it works** tab | The graph, drawn from the compiled LangGraph |
 
 Every answer has a **"Why you can trust this"** panel: the path through the graph,
@@ -62,7 +63,9 @@ flowchart LR
 | **verify** | Every claim is cited; every cited ID exists and was retrieved | **no**, deterministic |
 | **fallback** | "I couldn't find this in the papers" plus the 3 closest real papers | no |
 
-More detail on every choice: [DESIGN_NOTES.md](DESIGN_NOTES.md).
+More detail on every choice: [DESIGN_NOTES.md](DESIGN_NOTES.md). Using it:
+[use-case walkthrough](docs/WALKTHROUGH.md), [cookbook](docs/COOKBOOK.md),
+[demo script](docs/DEMO_SCRIPT.md).
 
 **Why a plain-code verify step?** An LLM grading its own citations can be fooled the
 same way it was. A set-membership check can't: a cited paper either was retrieved
@@ -144,6 +147,25 @@ uv run pytest
 The raw snapshot is the Kaggle file `arxiv-metadata-oai-snapshot.json` (Cornell
 University, CC0).
 
+### Try both engines in LangGraph Studio
+
+[`langgraph.json`](langgraph.json) serves both graphs from one local API server:
+`pipeline` (the LangGraph pipeline) and `deep_agent` (the Deep Agents version).
+
+```powershell
+uv run langgraph dev
+```
+
+It prints a Studio link (`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`).
+Open it while signed in to LangSmith, pick a graph, type a question, and step through
+the run: the graph lights up node by node, and you can inspect the state after each
+step. Per-run settings (`retrieval_mode`, `top_k`, `prompt`) appear as a separate
+form from the graph's `RunContext`. The same server is a plain HTTP API too, e.g.
+`POST /runs/wait` with `{"assistant_id": "pipeline", "input": {"question": "..."}}`.
+
+The first start takes about 40 s: the server loads the corpus, both search indexes and
+the embedding model once, and both graphs share them.
+
 ## The demo app
 
 The public app limits live questions so visitors can't exhaust the free model tier.
@@ -153,11 +175,12 @@ The 7 recorded examples always work, even after a limit is hit. Limits, cheapest
 |---|---|
 | Answer cache | A repeated question (any case or spacing) is served from disk, free |
 | Daily cap | Shared by all visitors (`APP_DAILY_LIMIT`, default 40) |
+| Deep Agent cap | Deep Agent questions per day, counted inside the daily cap (`APP_AGENT_DAILY_LIMIT`, default 15): it makes 2–5 model calls per question against the pipeline's 2 |
 | Session cap | `APP_SESSION_LIMIT` live questions per visitor session (default 5) |
 | Call budget | A hard model-call budget inside the rate limiter, which fails closed |
 
 A question that fails before answering (for example, Google's model is busy) doesn't
-count against either cap.
+count against any cap.
 
 **When Google is busy.** Free-tier models sometimes return `503 UNAVAILABLE` ("high
 demand"): Google's capacity, not our quota. The app retries with backoff, then hands the
@@ -166,7 +189,8 @@ synthesizer the other way round), using LangChain's `with_fallbacks`. The two ru
 separate capacity, and the backup costs nothing unless the main model fails. Both
 attempts show in the trace. Experiments turn backups off, so every score belongs to
 the one model an arm names. Set `PLANNER_BACKUP_MODEL` / `SYNTH_BACKUP_MODEL` to change
-them, or to an empty value to turn them off.
+them, or to an empty value to turn them off. The Deep Agent gets the same protection
+inside its loop through LangChain's `ModelFallbackMiddleware`.
 
 **Scoring live traffic.** Live runs are traced to LangSmith with the tag `source:app`,
 and each one gets the eval suite's code checks attached as feedback (`answered`,
@@ -210,12 +234,22 @@ Two things to know:
 - The daily counter lives on the container's disk, which a restart wipes. The real
   backstop is the unbilled key.
 
-**Docker** (same requirements; for Phase 2 comparisons):
+**Docker** (same requirements as Streamlit Cloud; tested 2026-12-08):
 
 ```powershell
 docker build -t paper-trail .
 docker run --rm -p 8501:8501 --env-file .env paper-trail
 ```
+
+The image is about 2.9 GB (CPU-only PyTorch plus the embedding model baked in, so the
+first visitor doesn't wait for a download) and builds in about 4 minutes the first
+time. It runs as a non-root user, and the `.dockerignore` allowlist keeps `.env` and
+the raw 5.7 GB snapshot out of it: keys are passed in only at `docker run`. Tested in
+the container: health check, examples, a live question (verified answer, 17 s) and a
+rating sent to LangSmith.
+
+Docker's `--env-file` is stricter than Python's `.env` loader: write `KEY=value`, with
+no spaces around `=` and no quotes, or `docker run` refuses the file.
 
 ## Data prep (real run, 2026-12-05)
 
@@ -416,7 +450,7 @@ What this does and doesn't show:
 ## Lessons learned
 
 The short version; the full list with causes and fixes is in
-[DESIGN_NOTES.md](DESIGN_NOTES.md#12-what-went-wrong-and-what-changed).
+[DESIGN_NOTES.md](DESIGN_NOTES.md#13-what-went-wrong-and-what-changed).
 
 - **Make the model's output checkable.** Structured claims with ID lists turned
   "is this citation real?" into a set-membership test that code can run.
@@ -435,12 +469,17 @@ The short version; the full list with causes and fixes is in
   deterministic verify, LangSmith tracing, datasets and experiments, public demo app.
 - **Written up:** [DESIGN_NOTES.md](DESIGN_NOTES.md), with every design decision, what went
   wrong along the way, known limitations, and self-check questions.
-- **Phase 2 (in progress):** model comparison done (five synthesizers, cloud and
+- **Phase 2 (done):** model comparison done (five synthesizers, cloud and
   local; see [Model comparison](#model-comparison-phase-2-real-runs-2026-12-07)).
   Deep Agents version done and compared head to head with the pipeline (see
   [LangGraph pipeline vs Deep Agent](#langgraph-pipeline-vs-deep-agent-phase-2-real-runs-2026-12-07)).
-  Next: scoring live traffic, LangGraph Studio and a tested Docker image.
-- **Later:** a use-case walkthrough, a cookbook and a demo script.
+  Live traffic is scored on every trace, with a backup model for busy periods, and
+  both engines run in LangGraph Studio, and the Docker image is built and tested.
+  The app has an engine switch with its own daily cap, and shows the Phase 2
+  results.
+- **Docs:** [use-case walkthrough](docs/WALKTHROUGH.md), [cookbook](docs/COOKBOOK.md),
+  [demo script](docs/DEMO_SCRIPT.md).
+- **Future work:** answers from the full text of papers, not only abstracts.
 
 ## Pinned versions
 

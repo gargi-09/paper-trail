@@ -38,6 +38,12 @@ class VerificationResult(TypedDict):
     cited_ids: list[str]
 
 
+class QuestionInput(TypedDict):
+    """What a caller provides (the graphs' input schema; Studio shows just this field)."""
+
+    question: str
+
+
 class ResearchState(TypedDict, total=False):
     question: str
     queries: list[str]

@@ -30,7 +30,12 @@ from typing import Annotated, Any, Callable
 
 from deepagents import create_deep_agent
 from deepagents.graph import DeepAgentState
-from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware, ToolCallLimitMiddleware
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    ModelFallbackMiddleware,
+    ToolCallLimitMiddleware,
+)
 from langchain.agents.structured_output import ToolStrategy
 from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -45,7 +50,7 @@ from research_assistant.graph.nodes.retrieve import search_docs
 from research_assistant.graph.nodes.synthesize import answer_update, format_papers
 from research_assistant.graph.resources import Resources, RunContext
 from research_assistant.graph.schemas import Answer
-from research_assistant.graph.state import ResearchState, RetrievedDoc
+from research_assistant.graph.state import QuestionInput, ResearchState, RetrievedDoc
 
 MAX_SEARCHES = 3
 MAX_MODEL_CALLS = 6
@@ -129,12 +134,19 @@ class AllowOnlyTools(AgentMiddleware):
         return handler(request)
 
 
-def build_deep_agent(res: Resources, model: Any, lean: bool = True):
-    """The inner agent: model <-> search_papers, ending in a structured Answer."""
+def build_deep_agent(res: Resources, model: Any, lean: bool = True, backup: Any = None):
+    """The inner agent: model <-> search_papers, ending in a structured Answer.
+
+    ``backup``: a second chat model tried when a model call fails (e.g. Google's 503
+    "high demand"), via LangChain's ModelFallbackMiddleware, the agent-side twin of
+    the pipeline's ``with_fallbacks``.
+    """
     middleware: list[AgentMiddleware] = [
         ToolCallLimitMiddleware(tool_name="search_papers", run_limit=MAX_SEARCHES),
         ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS, exit_behavior="end"),
     ]
+    if backup is not None:
+        middleware.append(ModelFallbackMiddleware(backup))
     if lean:
         middleware.append(AllowOnlyTools({"search_papers", ANSWER_TOOL}))
     return create_deep_agent(
@@ -180,11 +192,15 @@ def make_agent_node(agent) -> Callable[..., dict]:
     return agent_step
 
 
-def build_agent_graph(res: Resources, model: Any = None, lean: bool = True, verify: bool = True):
+def build_agent_graph(res: Resources, model: Any = None, lean: bool = True, verify: bool = True,
+                      backup: str | None = None):
     """Outer graph: the Deep Agent node, then the pipeline's own verify + fallback."""
-    model = model or res.models.chat(res.synth_model)
-    g = StateGraph(ResearchState, context_schema=RunContext)
-    g.add_node("agent", make_agent_node(build_deep_agent(res, model, lean=lean)))
+    if model is None:  # app and Studio: the production model, fewer retries when a backup exists
+        retries = res.models.settings.max_retries
+        model = res.models.chat(res.synth_model, max_retries=min(retries, 2) if backup else retries)
+    backup_model = res.models.chat(backup, max_retries=res.models.settings.max_retries) if backup else None
+    g = StateGraph(ResearchState, input_schema=QuestionInput, context_schema=RunContext)
+    g.add_node("agent", make_agent_node(build_deep_agent(res, model, lean=lean, backup=backup_model)))
     g.add_edge(START, "agent")
     if verify:
         g.add_node("verify", make_verify_node(res))

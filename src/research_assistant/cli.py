@@ -21,11 +21,12 @@ from research_assistant.graph import RunContext, build_graph, load_resources
 from research_assistant.graph.resources import Resources
 
 
-def run_config(res: Resources, question: str, mode: str, verify: bool, source: str = "cli") -> dict:
+def run_config(res: Resources, question: str, mode: str, verify: bool, source: str = "cli",
+               engine: str = "pipeline") -> dict:
     """The LangSmith-facing config for one run: name, tags, metadata."""
     return {
         "run_name": "research-assistant" if verify else "research-assistant-no-verify",
-        "tags": [f"retrieval:{mode}", f"verify:{'on' if verify else 'off'}", f"source:{source}"],
+        "tags": [f"retrieval:{mode}", f"verify:{'on' if verify else 'off'}", f"source:{source}", f"engine:{engine}"],
         "metadata": {
             "question": question,
             "planner_model": res.planner_model,
@@ -35,6 +36,7 @@ def run_config(res: Resources, question: str, mode: str, verify: bool, source: s
             "retrieval_mode": mode,
             "verify": verify,
             "source": source,
+            "engine": engine,
         },
     }
 

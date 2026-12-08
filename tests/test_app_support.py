@@ -44,6 +44,9 @@ def test_answer_cache_key_normalizes_question_but_not_settings(tmp_path):
     k1 = AnswerCache.key("  What is RAG? ", "hybrid", True, "strict")
     assert k1 == AnswerCache.key("what is   rag?", "hybrid", True, "strict")
     assert k1 != AnswerCache.key("what is rag?", "hybrid", False, "strict")
+    # the engine is part of the key, but the default (pipeline) key is unchanged so old cache entries still hit
+    assert k1 == AnswerCache.key("what is rag?", "hybrid", True, "strict", "pipeline")
+    assert k1 != AnswerCache.key("what is rag?", "hybrid", True, "strict", "agent")
     cache = AnswerCache(tmp_path)
     cache.put(k1, {"final_answer": "x"})
     assert cache.get(k1) == {"final_answer": "x"}

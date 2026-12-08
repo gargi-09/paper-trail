@@ -24,7 +24,7 @@ STYLES = {
     "terminal": ("#eceef1", "#6b7280", "#1f2937"),  # START / END
     "muted": ("#f3f4f6", "#c3c8cf", "#8a929c"),  # a node this run didn't visit
 }
-NODE_KIND = {"plan": "llm", "synthesize": "llm", "retrieve": "code", "verify": "code", "fallback": "fallback",
+NODE_KIND = {"plan": "llm", "synthesize": "llm", "agent": "llm", "retrieve": "code", "verify": "code", "fallback": "fallback",
              "__start__": "terminal", "__end__": "terminal"}
 LEGEND = "Blue = calls an LLM · green = plain code · orange = fallback"
 

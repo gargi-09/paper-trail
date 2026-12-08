@@ -9,9 +9,13 @@ Tabs:
 - Eval results: the real numbers from evals/results/*.json.
 - How it works: the graph, what each node does.
 
+Two engines answer live questions: the fixed LangGraph pipeline (default) and a
+Deep Agent that decides its own searches. Both end in the same verify step.
+
 Limits protect a free-tier model quota: answer cache -> daily cap (all visitors)
--> per-session cap -> model-call budget inside the rate limiter. When any limit
-is hit, the examples still work.
+-> a smaller daily cap for the Deep Agent (it makes more model calls) ->
+per-session cap -> model-call budget inside the rate limiter. When any limit is
+hit, the examples still work.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ EXAMPLES_PATH = ROOT / "app" / "examples.json"
 RESULTS_DIR = ROOT / "evals" / "results"
 DAILY_LIMIT = int(os.getenv("APP_DAILY_LIMIT", "40"))
 SESSION_LIMIT = int(os.getenv("APP_SESSION_LIMIT", "5"))
+AGENT_DAILY_LIMIT = int(os.getenv("APP_AGENT_DAILY_LIMIT", "15"))  # counts inside DAILY_LIMIT, not on top
+ENGINES = {"LangGraph pipeline": "pipeline", "Deep Agent": "agent"}
 MAX_QUESTION_CHARS = 300
 BLUE, ORANGE = "#257de0", "#f47230"  # categorical slots 1 and 2 (validated default palette)
 
@@ -65,19 +71,27 @@ st.set_page_config(page_title="arXiv Research Assistant", page_icon=":material/m
 # ---------------------------------------------------------------- resources
 @st.cache_resource(show_spinner="Loading papers, search indexes and the graph...")
 def get_engine():
-    """Load once per process. Returns (resources, graphs, error_message)."""
+    """Load once per process. Returns (resources, graphs keyed by (engine, verify), error_message)."""
     try:
         from research_assistant.graph import build_graph, load_resources
 
         res = load_resources()
-        return res, {True: build_graph(res, verify=True), False: build_graph(res, verify=False)}, None
+        graphs = {("pipeline", v): build_graph(res, verify=v) for v in (True, False)}
     except Exception as e:  # missing data or key: the app still serves examples
         return None, None, f"{type(e).__name__}: {e}"
+    try:  # the agent is optional: if it can't load, the pipeline still serves
+        from research_assistant.deep_agent import build_agent_graph
+
+        graphs.update({("agent", v): build_agent_graph(res, verify=v, backup=res.synth_backup) for v in (True, False)})
+    except Exception:
+        pass
+    return res, graphs, None
 
 
 @st.cache_resource
 def get_guards():
-    return DailyLimit(DAILY_LIMIT), AnswerCache(), {"budget_day": None}
+    return (DailyLimit(DAILY_LIMIT), AnswerCache(), {"budget_day": None},
+            DailyLimit(AGENT_DAILY_LIMIT, ".cache/usage/agent_daily.json"))
 
 
 @st.cache_data
@@ -86,9 +100,12 @@ def load_examples() -> list[dict]:
 
 
 @st.cache_data
-def load_results() -> dict[str, dict[str, dict]]:
+def load_results(sub: str = "") -> dict[str, dict[str, dict]]:
+    """Result files per dataset: evals/results[/sub]/{,v2/} for Phase 1, {sub}/v1 and {sub}/v2 for Phase 2."""
+    base = RESULTS_DIR / sub if sub else RESULTS_DIR
+    v1 = base / "v1" if (base / "v1").is_dir() else base
     out: dict[str, dict[str, dict]] = {"v1": {}, "v2": {}}
-    for ds, folder in (("v1", RESULTS_DIR), ("v2", RESULTS_DIR / "v2")):
+    for ds, folder in (("v1", v1), ("v2", base / "v2")):
         for f in sorted(folder.glob("*.json")):
             d = json.loads(f.read_text(encoding="utf-8"))
             out[ds][d["arm"]] = d
@@ -170,6 +187,13 @@ def draft_view(rec: dict) -> None:
 
 
 def step_summary(node: str, update: dict) -> str:
+    if node == "agent":
+        a = update.get("agent") or {}
+        n = len((update.get("draft") or {}).get("claims") or [])
+        searches = sum(1 for t in a.get("tool_calls", []) if t == "search_papers")
+        capped = " · stopped by its call cap" if a.get("stopped_by_cap") else ""
+        return (f"{a.get('model_calls', '?')} model calls, {searches} searches, {len(update.get('retrieved', []))} papers, "
+                f"{n} claims{capped}")
     if node == "plan":
         return f"{len(update.get('queries', []))} search queries"
     if node == "retrieve":
@@ -200,15 +224,17 @@ def render_record(rec: dict, graphs, replayed: bool = False) -> None:
     status_badge(rec)
     st.markdown(rec["final_answer"])
     s = rec["settings"]
-    st.caption(f"Retrieval: {s['retrieval_mode']} · verify: {'on' if s['verify'] else 'off'} · prompt: {s['prompt']}"
+    engine = s.get("engine", "pipeline")  # older records were all pipeline runs
+    st.caption(f"Engine: {'Deep Agent' if engine == 'agent' else 'LangGraph pipeline'} · retrieval: {s['retrieval_mode']} · "
+               f"verify: {'on' if s['verify'] else 'off'}" + (f" · prompt: {s['prompt']}" if engine == "pipeline" else "")
                + (f" · recorded {rec['created_at'][:10]}" if replayed else ""))
 
     st.subheader("Why you can trust this", divider="gray")
     left, right = st.columns([3, 2])
     with left:
         st.markdown("**Path through the LangGraph graph**")
-        if graphs:
-            st.graphviz_chart(graph_to_dot(graphs[s["verify"]], rec["path"]), width="stretch")
+        if graphs and (g := graphs.get((engine, s["verify"]))):
+            st.graphviz_chart(graph_to_dot(g, rec["path"]), width="stretch")
         st.caption(" → ".join(["START", *rec["path"], "END"]))
     with right:
         render_checklist(rec)
@@ -219,7 +245,10 @@ def render_record(rec: dict, graphs, replayed: bool = False) -> None:
     with t2:
         draft_view(rec)
     with t3:
-        st.caption("The planner rewrites the question into search queries; the original question is always kept first.")
+        if engine == "agent":
+            st.caption("The searches the Deep Agent chose to run, in order (at most 3 per question).")
+        else:
+            st.caption("The planner rewrites the question into search queries; the original question is always kept first.")
         for q in rec["queries"]:
             st.markdown(f"- {q}")
     with t4:
@@ -229,28 +258,35 @@ def render_record(rec: dict, graphs, replayed: bool = False) -> None:
 
 
 # ---------------------------------------------------------------- live runs
-def run_live(question: str, mode: str, verify: bool, prompt: str) -> tuple[dict | None, str | None, bool]:
+def run_live(question: str, mode: str, verify: bool, prompt: str,
+             engine: str = "pipeline") -> tuple[dict | None, str | None, bool]:
     """Returns (record, error, from_cache)."""
     from research_assistant.budget import BudgetExceeded
     from research_assistant.cli import run_config
 
-    daily, cache, state = get_guards()
-    key = AnswerCache.key(question, mode, verify, prompt)
+    daily, cache, state, agent_daily = get_guards()
+    res, graphs, _ = get_engine()
+    if (engine, verify) not in graphs:
+        return None, "The Deep Agent engine isn't available on this deployment. The LangGraph pipeline still works.", False
+    key = AnswerCache.key(question, mode, verify, prompt, engine)
     if (hit := cache.get(key)) is not None:
         return hit, None, True
     if st.session_state.live_used >= SESSION_LIMIT:
         return None, f"You've used your {SESSION_LIMIT} live questions for this session. The examples are still free to explore.", False
     if not daily.try_reserve():
         return None, "Today's shared limit of live questions is used up (it resets at midnight UTC). The examples are still free to explore.", False
+    if engine == "agent" and not agent_daily.try_reserve():
+        daily.release()
+        return None, (f"Today's {AGENT_DAILY_LIMIT} Deep Agent questions are used up (it makes more model calls, so it has "
+                      "its own smaller limit). The LangGraph pipeline still has questions left."), False
 
-    res, graphs, _ = get_engine()
     today = datetime.now(timezone.utc).date()
     if state["budget_day"] != today:  # the model-call budget is per day too
         res.budget.reset()
         state["budget_day"] = today
     st.session_state.live_used += 1
 
-    cfg = run_config(res, question, mode, verify, source="app")
+    cfg = run_config(res, question, mode, verify, source="app", engine=engine)
     cfg["metadata"]["prompt"] = prompt
     # Choose the trace's ID up front, so scores and ratings can be attached to it later.
     run_id, started = uuid.uuid4(), datetime.now(timezone.utc)
@@ -259,12 +295,15 @@ def run_live(question: str, mode: str, verify: bool, prompt: str) -> tuple[dict 
         with st.status("Running the graph...", expanded=True) as box:
             def on_step(node, update, ms):
                 box.write(f"**{node}** ({ms} ms): {step_summary(node, update)}")
-            rec = run_with_steps(graphs[verify], question, _context(mode, prompt), verify=verify, config=cfg, on_step=on_step)
+            rec = run_with_steps(graphs[(engine, verify)], question, _context(mode, prompt), verify=verify,
+                                 config=cfg, on_step=on_step)
             box.update(label=f"Done in {rec['total_ms'] / 1000:.1f} s", state="complete", expanded=False)
     except Exception as e:
         # Failed before answering: don't charge the visitor or today's shared allowance.
         st.session_state.live_used -= 1
         daily.release()
+        if engine == "agent":
+            agent_daily.release()
         if isinstance(e, BudgetExceeded):
             return None, "The model-call budget for today is used up. The examples are still free to explore.", False
         msg = str(e)
@@ -273,6 +312,7 @@ def run_live(question: str, mode: str, verify: bool, prompt: str) -> tuple[dict 
         if "503" in msg or "UNAVAILABLE" in msg:
             return None, "Google's model is busy right now (high demand, usually brief). Try again in a moment, or explore the examples.", False
         return None, f"Something went wrong ({type(e).__name__}). The examples still work.", False
+    rec["settings"]["engine"] = engine
     rec["run_id"], rec["trace_started"] = str(run_id), started.isoformat()
     if feedback.tracing_on():
         try:  # scoring must never break an answer
@@ -327,13 +367,15 @@ def ask_tab() -> None:
         if not ok:
             st.info(why_not, icon=":material/info:")
             return
-        daily, _, _ = get_guards()
+        daily, _, _, agent_daily = get_guards()
         counter = st.empty()  # filled at the end, so it reflects this run
         try:
             ask_own(graphs)
         finally:
+            agent_left = min(agent_daily.remaining(), daily.remaining())
             counter.caption(f"Live questions left: {max(0, SESSION_LIMIT - st.session_state.live_used)} this session · "
-                            f"{daily.remaining()} today for everyone. Repeated questions are served from cache for free.")
+                            f"{daily.remaining()} today for everyone (Deep Agent: {agent_left} of those). "
+                            "Repeated questions are served from cache for free.")
         st.caption("Questions you ask are traced in the author's LangSmith project to evaluate and improve the app. "
                    "Don't enter personal information.")
         return
@@ -353,11 +395,17 @@ def ask_own(graphs) -> None:
         q = st.text_input("Your question", max_chars=MAX_QUESTION_CHARS,
                           placeholder="e.g. What methods detect hallucinations in retrieval-augmented generation?")
         with st.expander("Advanced settings"):
+            engine = ENGINES[st.radio(
+                "Engine", list(ENGINES), horizontal=True,
+                help="LangGraph pipeline = fixed plan → retrieve → synthesize steps, 2 model calls. Deep Agent = the model "
+                     "decides which searches to run (up to 3) before answering, 2–5 model calls. Both end in the same "
+                     "verify step. The Deep Agent has its own, smaller daily limit.")]
             mode = st.radio("Retrieval", ["hybrid", "keyword", "dense"], horizontal=True,
                             help="hybrid = keyword + embeddings fused; the default and best in our evals")
             verify = st.toggle("Verify citations", value=True, help="Turn off to see what an unchecked answer looks like")
             prompt = st.radio("Prompt", ["strict", "naive"], horizontal=True,
-                              help="naive = deliberately weak prompt that invites citing from memory (stress test)")
+                              help="naive = deliberately weak prompt that invites citing from memory (stress test). "
+                                   "LangGraph pipeline only; the Deep Agent always uses its own strict prompt.")
         submitted = st.form_submit_button("Ask", type="primary")
     if submitted:
         q = (q or "").strip()
@@ -365,7 +413,9 @@ def ask_own(graphs) -> None:
             st.warning("Please write a full question.")
             return
         st.session_state.pop("last_live", None)
-        rec, err, cached = run_live(q, mode, verify, prompt)
+        if engine == "agent":
+            prompt = "strict"  # the agent has one prompt; keeps its cache key honest
+        rec, err, cached = run_live(q, mode, verify, prompt, engine)
         if err:
             st.warning(err, icon=":material/hourglass_disabled:")
             return
@@ -470,13 +520,88 @@ def results_tab() -> None:
         st.caption("Strict prompt: 4/5 correct abstentions. The one \"miss\" (SelfCheckGPT) is a labelling issue: two papers in "
                    "the dataset genuinely discuss it. The naive prompt drops abstention to 1/5, which verify can't fix, since its "
                    "citations were valid but loosely related.")
+    phase2_results()
+
+
+def _secs(ms) -> str:
+    return "—" if ms is None else f"{ms / 1000:.0f} s"
+
+
+def _model_name(spec: str) -> str:
+    return spec.split(":", 1)[1] if ":" in spec else spec
+
+
+ENGINE_LABELS = {
+    "engine_langgraph_one_model": "LangGraph pipeline",
+    "engine_deepagents": "Deep Agent (lean, as in the app)",
+    "engine_deepagents_full_kit": "Deep Agent (default full tool kit)",
+    "engine_langgraph": "LangGraph pipeline, separate planner model",
+}
+
+
+def phase2_results() -> None:
+    models, engines = load_results("models"), load_results("engines")
+    if models["v1"]:
+        st.subheader("Which model writes the answers? 3 cloud and 2 local models", divider="gray")
+        rows = []
+        for arm, d in models["v1"].items():
+            spec, o = d["models"]["synth"], d["summary"]["overall"]
+            lat = d["summary"].get("latency") or {}
+            v2o = (models["v2"].get(arm) or {}).get("summary", {}).get("overall", {})
+            bad = o.get("attempted_bad_citations_total", 0) + v2o.get("attempted_bad_citations_total", 0)
+            caught = o.get("caught_by_verify_total", 0) + v2o.get("caught_by_verify_total", 0)
+            rows.append({"model": _model_name(spec), "runs on": "local (Ollama)" if spec.startswith("ollama") else "Google free tier",
+                         "citation validity": pct(o.get("citation_validity")),
+                         "correct abstention (v1)": pct(o.get("correct_abstention")),
+                         "faithfulness (judge)": pct(o.get("faithfulness")),
+                         "bad citations caught": f"{caught} of {bad}",
+                         "median answer time": _secs(lat.get("synth_ms_median")),
+                         "_ms": lat.get("synth_ms_median") or 0,
+                         "_short": _model_name(spec).split("-instruct")[0].replace("-a4b-it", "")})
+        df = pd.DataFrame(rows).sort_values("_ms")
+        st.dataframe(df.drop(columns=["_ms", "_short"]), hide_index=True, width="stretch")
+        left, right = st.columns([3, 2])
+        chart = (
+            alt.Chart(df.assign(seconds=df["_ms"] / 1000))
+            .mark_bar(size=18, cornerRadiusTopRight=4, cornerRadiusBottomRight=4, color=BLUE)
+            .encode(y=alt.Y("_short:N", sort=None, title=None, axis=alt.Axis(domain=False, ticks=False, labelLimit=220)),
+                    x=alt.X("seconds:Q", title="median seconds to write an answer (v1)",
+                            axis=alt.Axis(grid=True, gridOpacity=0.3, domain=False)),
+                    tooltip=["model", "runs on", alt.Tooltip("seconds:Q", format=".1f")])
+            .properties(height=200)
+            .configure_view(strokeWidth=0)
+        )
+        left.altair_chart(chart, width="stretch")
+        right.caption("Same planner, retrieval, prompt and verify step; only the answer-writing model changes. Every model kept "
+                   "100% citation validity, and verify blocked every unretrieved citation any of them tried. The difference "
+                   "is speed: the local models ran on a laptop CPU, and gemma is paced to stay under its token-per-minute limit.")
+
+    if engines["v1"]:
+        st.subheader("LangGraph pipeline vs Deep Agent, same model", divider="gray")
+        rows = []
+        for arm, label in ENGINE_LABELS.items():
+            d1, d2 = engines["v1"].get(arm), engines["v2"].get(arm)
+            if not (d1 or d2):
+                continue
+            row = {"engine": label}
+            for ds, d in (("v1", d1), ("v2", d2)):
+                s = (d or {}).get("summary", {})
+                row[f"model calls / question ({ds})"] = "—" if not d else f"{s['cost']['model_calls_mean']:.1f}"
+                row[f"median time ({ds})"] = _secs(s.get("latency", {}).get("total_ms_median")) if d else "—"
+                row[f"correct abstention ({ds})"] = pct(s["overall"].get("correct_abstention")) if d else "—"
+            rows.append(row)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption("Model: gemini-3.5-flash-lite for every step, cache off, so times are real. Both engines kept 100% citation "
+                   "validity. The agent spends more calls and time for the same quality on these questions. Given every "
+                   "default tool (files, shell, sub-agents), it abstained less on the adversarial set. The last row used "
+                   "a different planner model that was hitting Google 503 retries, so its times aren't comparable.")
 
 
 def how_tab() -> None:
     graphs = get_engine()[1]
     st.markdown("A **LangGraph** `StateGraph` with five nodes. Each node reads the shared state and returns an update.")
     if graphs:
-        st.graphviz_chart(graph_to_dot(graphs[True]), width="stretch")
+        st.graphviz_chart(graph_to_dot(graphs[("pipeline", True)]), width="stretch")
         st.caption(f"{LEGEND}. Drawn from `graph.get_graph()`, so it can't drift from the code. Dashed = conditional edge.")
     st.markdown("""
 | Node | What it does | Uses an LLM? |
@@ -493,6 +618,23 @@ check can't: a citation is either among the retrieved papers or it isn't. It run
 **LangSmith** traces every run (graph → node → LLM call, with tokens and latency); the eval results tab comes from
 LangSmith experiments over a dataset built in code. **Limits** protect the free model tier: an answer cache, a daily cap
 for everyone, a per-session cap, and a hard model-call budget inside the rate limiter.
+""")
+    st.subheader("Second engine: a Deep Agent", divider="gray")
+    st.markdown("Pick **Deep Agent** under *Advanced settings* to answer with a `deepagents` agent instead of the fixed "
+                "pipeline. The model runs a loop: it decides which searches to make, reads the abstracts, and ends by "
+                "filling in the same structured `Answer`. The agent sits inside one node of an outer LangGraph graph, so "
+                "its answer still goes through the same **verify** and **fallback** steps.")
+    if graphs and (g := graphs.get(("agent", True))):
+        st.graphviz_chart(graph_to_dot(g), width="stretch")
+    st.markdown("""
+| Guard rail | Why |
+|---|---|
+| Only two tools: `search_papers` and the final `Answer` | Deep Agents ships file, shell and sub-agent tools by default; a search-only job doesn't need them, and in our runs the full kit abstained less (3 of 5 vs 5 of 5) |
+| At most 3 searches and 6 model calls per question | A loop with no cap can spend the free quota on one question |
+| Backup model on errors | Google's free tier sometimes answers "busy" (503); LangChain's model-fallback middleware retries on a second model |
+| Its own daily limit, inside the shared one | It uses 2–5 model calls per question, against the pipeline's 2 |
+
+The **Eval results** tab compares the two engines on the same questions and the same model.
 """)
 
 

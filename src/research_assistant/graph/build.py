@@ -21,11 +21,11 @@ from research_assistant.graph.nodes import (
     route_after_verify,
 )
 from research_assistant.graph.resources import Resources, RunContext
-from research_assistant.graph.state import ResearchState
+from research_assistant.graph.state import QuestionInput, ResearchState
 
 
 def build_graph(res: Resources, verify: bool = True):
-    g = StateGraph(ResearchState, context_schema=RunContext)
+    g = StateGraph(ResearchState, input_schema=QuestionInput, context_schema=RunContext)
     g.add_node("plan", make_plan_node(res))
     g.add_node("retrieve", make_retrieve_node(res))
     g.add_node("synthesize", make_synthesize_node(res))

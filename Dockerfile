@@ -12,6 +12,7 @@ ENV HOME=/home/user \
     HF_HUB_DISABLE_TELEMETRY=1 \
     STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 WORKDIR /home/user/app
+RUN chown user:user /home/user/app
 
 COPY --chown=user app/requirements.txt app/requirements.txt
 RUN pip install --no-cache-dir -r app/requirements.txt
@@ -21,6 +22,9 @@ USER user
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5')"
 
 COPY --chown=user . .
+# Files copied from a Windows checkout can arrive read-only; the app writes its usage
+# counter and answer cache under .cache/, so make the tree writable for its owner.
+RUN chmod -R u+w /home/user/app
 
 EXPOSE 8501
 HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"

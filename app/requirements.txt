@@ -25,3 +25,10 @@ python-dotenv==1.2.4
 streamlit==1.68.0
 altair==6.3.0
 pandas==3.1.2
+
+# Deep Agent engine (pulls langchain-anthropic + anthropic as hard dependencies,
+# unused here: the app only calls Google models)
+deepagents==0.7.44
+langchain-anthropic==1.9.0
+anthropic==2.17.0
+wcmatch==13.0

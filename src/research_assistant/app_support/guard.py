@@ -73,9 +73,12 @@ class AnswerCache:
         self.dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def key(question: str, retrieval_mode: str, verify: bool, prompt: str) -> str:
+    def key(question: str, retrieval_mode: str, verify: bool, prompt: str, engine: str = "pipeline") -> str:
         norm = " ".join(question.lower().split())
-        raw = json.dumps([norm, retrieval_mode, verify, prompt])
+        parts = [norm, retrieval_mode, verify, prompt]
+        if engine != "pipeline":  # appended only for other engines, so existing pipeline entries still hit
+            parts.append(engine)
+        raw = json.dumps(parts)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
     def get(self, key: str) -> dict | None:
