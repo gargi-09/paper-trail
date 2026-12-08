@@ -53,3 +53,14 @@ def test_graph_dot_highlights_taken_path():
     dot = graph_to_dot(build_graph(make_resources(GOOD)), ["plan", "retrieve", "synthesize", "verify"])
     assert '"verify" -> "fallback"' in dot and 'style="dashed"' in dot
     assert '"synthesize" -> "verify" [color="#257de0"' in dot
+
+
+def test_daily_limit_release_gives_back_a_failed_question(tmp_path):
+    from research_assistant.app_support.guard import DailyLimit
+
+    d = DailyLimit(2, tmp_path / "daily.json")
+    assert d.try_reserve() and d.remaining() == 1
+    d.release()  # the provider was busy: the question didn't count
+    assert d.remaining() == 2
+    d.release()  # never goes below zero
+    assert d.remaining() == 2

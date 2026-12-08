@@ -97,11 +97,12 @@ def load_resources(settings: Settings | None = None, with_dense: bool = True) ->
     return Resources(
         corpus=corpus,
         retriever=HybridRetriever(bm25, dense),
-        planner=models.structured(settings.planner_model, SearchPlan, "planner"),
-        synthesizer=models.structured(settings.synth_model, Answer, "synthesizer"),
+        planner=models.structured(settings.planner_model, SearchPlan, "planner", max_retries=settings.max_retries),
+        synthesizer=models.structured(settings.synth_model, Answer, "synthesizer", max_retries=settings.max_retries),
         planner_model=settings.planner_model,
         synth_model=settings.synth_model,
         budget=budget,
         models=models,
-        naive_synthesizer=models.structured(settings.synth_model, NaiveAnswer, "synthesizer-naive"),
+        naive_synthesizer=models.structured(settings.synth_model, NaiveAnswer, "synthesizer-naive",
+                                            max_retries=settings.max_retries),
     )

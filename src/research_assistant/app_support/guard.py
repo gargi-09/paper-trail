@@ -55,6 +55,15 @@ class DailyLimit:
             self.path.write_text(json.dumps({today: used + 1}), encoding="utf-8")  # drops old days
             return True
 
+    def release(self) -> None:
+        """Give back one unit (the question failed before answering, e.g. the provider was busy)."""
+        with self._lock:
+            data = self._read()
+            today = _today()
+            used = int(data.get(today, 0))
+            if used > 0:
+                self.path.write_text(json.dumps({today: used - 1}), encoding="utf-8")
+
 
 class AnswerCache:
     """Disk cache of RunRecords keyed by normalized question + settings."""

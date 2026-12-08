@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def _secrets_to_env() -> None:
 _secrets_to_env()  # must run before research_assistant.config is imported
 
 from research_assistant.app_support.graph_viz import LEGEND, graph_to_dot  # noqa: E402
+from research_assistant.app_support import feedback  # noqa: E402
 from research_assistant.app_support.guard import AnswerCache, DailyLimit  # noqa: E402
 from research_assistant.app_support.recorder import run_with_steps  # noqa: E402
 
@@ -250,21 +252,58 @@ def run_live(question: str, mode: str, verify: bool, prompt: str) -> tuple[dict 
 
     cfg = run_config(res, question, mode, verify, source="app")
     cfg["metadata"]["prompt"] = prompt
+    # Choose the trace's ID up front, so scores and ratings can be attached to it later.
+    run_id, started = uuid.uuid4(), datetime.now(timezone.utc)
+    cfg["run_id"] = run_id
     try:
         with st.status("Running the graph...", expanded=True) as box:
             def on_step(node, update, ms):
                 box.write(f"**{node}** ({ms} ms): {step_summary(node, update)}")
             rec = run_with_steps(graphs[verify], question, _context(mode, prompt), verify=verify, config=cfg, on_step=on_step)
             box.update(label=f"Done in {rec['total_ms'] / 1000:.1f} s", state="complete", expanded=False)
-    except BudgetExceeded:
-        return None, "The model-call budget for today is used up. The examples are still free to explore.", False
     except Exception as e:
+        # Failed before answering: don't charge the visitor or today's shared allowance.
+        st.session_state.live_used -= 1
+        daily.release()
+        if isinstance(e, BudgetExceeded):
+            return None, "The model-call budget for today is used up. The examples are still free to explore.", False
         msg = str(e)
         if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
             return None, "The free model tier is rate-limited right now. Try again in a minute, or explore the examples.", False
+        if "503" in msg or "UNAVAILABLE" in msg:
+            return None, "Google's model is busy right now (high demand, usually brief). Try again in a moment, or explore the examples.", False
         return None, f"Something went wrong ({type(e).__name__}). The examples still work.", False
+    rec["run_id"], rec["trace_started"] = str(run_id), started.isoformat()
+    if feedback.tracing_on():
+        try:  # scoring must never break an answer
+            feedback.send(rec["run_id"], started, feedback.live_scores(rec, res.corpus.exists))
+        except Exception:
+            pass
     cache.put(key, rec)
     return rec, None, False
+
+
+def _send_rating(rec: dict, key: str) -> None:
+    value = st.session_state.get(key)
+    if value is None:
+        return
+    try:
+        feedback.rate(rec["run_id"], datetime.fromisoformat(rec["trace_started"]), thumbs_up=bool(value))
+        st.toast("Thanks: your rating is attached to this answer's trace.", icon=":material/check:")
+    except Exception:
+        st.toast("Couldn't save the rating right now.", icon=":material/error:")
+
+
+def rating_widget(rec: dict) -> None:
+    """Thumbs up/down for a live answer, sent to LangSmith as feedback on its trace."""
+    if not rec.get("run_id") or not feedback.tracing_on():
+        return
+    key = f"rating_{rec['run_id']}"
+    left, right = st.columns([1, 6], vertical_alignment="center")
+    with left:
+        st.feedback("thumbs", key=key, on_change=_send_rating, args=(rec, key))
+    with right:
+        st.caption("Was this answer useful?")
 
 
 def _context(mode: str, prompt: str):
@@ -325,13 +364,18 @@ def ask_own(graphs) -> None:
         if len(q) < 8:
             st.warning("Please write a full question.")
             return
+        st.session_state.pop("last_live", None)
         rec, err, cached = run_live(q, mode, verify, prompt)
         if err:
             st.warning(err, icon=":material/hourglass_disabled:")
             return
-        if cached:
+        st.session_state.last_live = {"rec": rec, "cached": cached}
+    # Kept in session state so the answer stays on screen when the page reruns (e.g. after a rating).
+    if last := st.session_state.get("last_live"):
+        if last["cached"]:
             st.caption("Served from cache: this exact question and settings were asked before.")
-        render_record(rec, graphs)
+        rating_widget(last["rec"])
+        render_record(last["rec"], graphs)
 
 
 def pct(x) -> str:
