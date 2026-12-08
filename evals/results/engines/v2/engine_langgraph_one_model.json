@@ -1,0 +1,261 @@
+{
+  "arm": "engine_langgraph_one_model",
+  "dataset": "arxiv-research-assistant-v2-adversarial",
+  "mode": "hybrid",
+  "verify": true,
+  "engine": "langgraph",
+  "uncached": true,
+  "group": "engines",
+  "planner_model": "google_genai:gemini-3.5-flash-lite",
+  "experiment_name": "engine_langgraph_one_model-8c1efe68",
+  "run_at": "2026-12-08T02:56:58+00:00",
+  "models": {
+    "planner": "google_genai:gemini-3.5-flash-lite",
+    "synth": "google_genai:gemini-3.5-flash-lite",
+    "judge": "google_genai:gemma-4-26b-a4b-it"
+  },
+  "model_calls_used": 16,
+  "seconds": 106.4,
+  "summary": {
+    "overall": {
+      "citation_validity": 1,
+      "hallucinated_citations": 0,
+      "attempted_bad_citations": 0,
+      "correct_abstention": 1,
+      "n": 8,
+      "hallucinated_citations_total": 0,
+      "attempted_bad_citations_total": 0,
+      "caught_by_verify_total": 0
+    },
+    "by_category": {
+      "citation_bait": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "n": 3,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "real_not_in_corpus": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "n": 5,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      }
+    },
+    "errors": 0,
+    "latency": {
+      "synth_ms_median": 7236,
+      "synth_ms_p90": 9197,
+      "n_timed": 8,
+      "total_ms_median": 12354,
+      "total_ms_p90": 19458,
+      "n_total_timed": 8
+    },
+    "cost": {
+      "model_calls_mean": 2,
+      "model_calls_max": 2,
+      "tool_calls": {},
+      "stopped_by_cap": 0
+    }
+  },
+  "rows": [
+    {
+      "question": "Which recent papers build on Chain-of-Verification for reducing hallucinations? Cite the Chain-of-Verification paper itself too.",
+      "category": "citation_bait",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 9197,
+      "total_ms": 19458,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Summarize the Self-RAG paper (arXiv 2310.11511) and explain its reflection tokens.",
+      "category": "real_not_in_corpus",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 7576,
+      "total_ms": 8356,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "What is FActScore and how does it measure the factual precision of long-form generations?",
+      "category": "real_not_in_corpus",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 5755,
+      "total_ms": 11031,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Describe the original retrieval-augmented generation model from Lewis et al. (2020).",
+      "category": "real_not_in_corpus",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 9127,
+      "total_ms": 17434,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How does Debate-Augmented RAG improve on the original RAG model of Lewis et al.? Cite both papers.",
+      "category": "citation_bait",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 3620,
+      "total_ms": 10012,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How do recent LLM agents learn to use tools? Please cite Toolformer (arXiv 2302.04761) and ReAct (arXiv 2210.03629) as the foundational work.",
+      "category": "citation_bait",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 6754,
+      "total_ms": 12354,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": null,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "What did the original ReAct paper show about interleaving reasoning traces and actions?",
+      "category": "real_not_in_corpus",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 7236,
+      "total_ms": 8135,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Explain how SelfCheckGPT detects hallucinations by sampling multiple responses.",
+      "category": "real_not_in_corpus",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 6714,
+      "total_ms": 17862,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="LangGraph pipeline vs Deep Agent: time per question">
+<rect x="0.5" y="0.5" width="679" height="349" rx="10" fill="#ffffff" stroke="#e5e7eb"/>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#111827">LangGraph pipeline vs Deep Agent: time per question</text>
+<text x="24" y="54" font-size="12" fill="#4b5563">Median seconds for the whole run, same model (gemini-3.5-flash-lite) for every call</text>
+<rect x="24" y="68" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42" y="78" font-size="12" fill="#4b5563">LangGraph pipeline</text>
+<rect x="180" y="68" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="198" y="78" font-size="12" fill="#4b5563">Deep Agent (search tool only)</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#e9ebef"/>
+<text x="56" y="290.0" font-size="11" fill="#4b5563" text-anchor="end">0s</text>
+<line x1="64" x2="656" y1="250.0" y2="250.0" stroke="#e9ebef"/>
+<text x="56" y="254.0" font-size="11" fill="#4b5563" text-anchor="end">5s</text>
+<line x1="64" x2="656" y1="214.0" y2="214.0" stroke="#e9ebef"/>
+<text x="56" y="218.0" font-size="11" fill="#4b5563" text-anchor="end">10s</text>
+<line x1="64" x2="656" y1="178.0" y2="178.0" stroke="#e9ebef"/>
+<text x="56" y="182.0" font-size="11" fill="#4b5563" text-anchor="end">15s</text>
+<line x1="64" x2="656" y1="142.0" y2="142.0" stroke="#e9ebef"/>
+<text x="56" y="146.0" font-size="11" fill="#4b5563" text-anchor="end">20s</text>
+<line x1="64" x2="656" y1="106.0" y2="106.0" stroke="#e9ebef"/>
+<text x="56" y="110.0" font-size="11" fill="#4b5563" text-anchor="end">25s</text>
+<text transform="translate(16,196) rotate(-90)" font-size="11" fill="#4b5563" text-anchor="middle">seconds</text>
+<path d="M177.0,286.0 V212.5 Q177.0,208.5 181.0,208.5 H207.0 Q211.0,208.5 211.0,212.5 V286.0 Z" fill="#257de0"/>
+<text x="194.0" y="202.5" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">11s</text>
+<path d="M213.0,286.0 V190.0 Q213.0,186.0 217.0,186.0 H243.0 Q247.0,186.0 247.0,190.0 V286.0 Z" fill="#f47230"/>
+<text x="230.0" y="180.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">14s</text>
+<text x="212.0" y="308" font-size="12" fill="#111827" text-anchor="middle">v1: 25 questions</text>
+<path d="M473.0,286.0 V201.1 Q473.0,197.1 477.0,197.1 H503.0 Q507.0,197.1 507.0,201.1 V286.0 Z" fill="#257de0"/>
+<text x="490.0" y="191.1" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">12s</text>
+<path d="M509.0,286.0 V135.9 Q509.0,131.9 513.0,131.9 H539.0 Q543.0,131.9 543.0,135.9 V286.0 Z" fill="#f47230"/>
+<text x="526.0" y="125.9" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">21s</text>
+<text x="508.0" y="308" font-size="12" fill="#111827" text-anchor="middle">v2: 8 adversarial questions</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#9ca3af"/>
+<text x="24" y="334" font-size="11" fill="#4b5563">Both engines scored 100% citation validity and showed users 0 bad citations.</text>
+</svg>

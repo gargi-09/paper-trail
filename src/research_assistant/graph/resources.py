@@ -47,20 +47,24 @@ class ModelFactory:
             self._limiters[spec] = BudgetedRateLimiter(self.budget, self.settings.rpm_for(spec))
         return self._limiters[spec]
 
-    def structured(self, spec: str, schema: type, role: str, use_cache: bool = True,
-                   max_retries: int = 2) -> Runnable:
-        """init_chat_model -> structured output, with a readable run name in traces.
+    def chat(self, spec: str, use_cache: bool = True, max_retries: int = 2):
+        """A plain chat model on the shared budget and per-model limiter.
 
         ``use_cache=False`` bypasses the global LLM cache for this model only, so
         every call is a real request (needed to measure real latency).
         """
         extra = {} if use_cache else {"cache": False}
-        model = init_chat_model(
+        return init_chat_model(
             spec,
             max_retries=max_retries,  # transient errors only; pacing avoids most 429s
             rate_limiter=self.limiter_for(spec),
             **extra,
         )
+
+    def structured(self, spec: str, schema: type, role: str, use_cache: bool = True,
+                   max_retries: int = 2) -> Runnable:
+        """chat model -> structured output, with a readable run name in traces."""
+        model = self.chat(spec, use_cache=use_cache, max_retries=max_retries)
         return model.with_structured_output(schema).with_config(
             {"run_name": f"{role}-llm", "metadata": {"model": spec, "role": role}}
         )

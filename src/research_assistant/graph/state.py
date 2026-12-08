@@ -47,3 +47,4 @@ class ResearchState(TypedDict, total=False):
     citations: list[str]
     verification: VerificationResult
     status: Status
+    agent: dict  # Deep Agents engine only: model calls and tool calls of the loop

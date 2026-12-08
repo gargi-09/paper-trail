@@ -46,6 +46,25 @@ def render_answer(answer: Answer, urls: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
+def answer_update(answer: Answer, docs: list[RetrievedDoc]) -> dict:
+    """Structured answer -> state update (draft, rendered answer, citations, status).
+
+    Shared by both engines. Links come from the corpus, never from the model.
+    """
+    # Tidy ID formatting ("arXiv:2405.01234v2" -> "2405.01234") before anything uses it.
+    for c in answer.claims:
+        c.citations = [normalize_id(cid) for cid in c.citations]
+    urls = {d["id"]: d["url"] for d in docs}
+    cited = list(dict.fromkeys(cid for c in answer.claims for cid in c.citations))
+    if answer.claims:
+        final, status = render_answer(answer, urls), "answered"
+    else:
+        # Only reachable as the final output in the no-verify variant.
+        final = f"I couldn't find this in the papers. {answer.not_found_reason or ''}".strip()
+        status = "abstained_by_model"
+    return {"draft": answer.model_dump(), "final_answer": final, "citations": cited, "status": status}
+
+
 def make_synthesize_node(res: Resources) -> Callable[..., dict]:
     def synthesize(state: ResearchState, runtime: Runtime[RunContext]) -> dict:
         docs = state.get("retrieved") or []
@@ -59,17 +78,6 @@ def make_synthesize_node(res: Resources) -> Callable[..., dict]:
                 ("human", f"Papers:\n\n{format_papers(docs) or '(none)'}\n\nQuestion: {state['question']}"),
             ]
         )
-        # Tidy ID formatting ("arXiv:2405.01234v2" -> "2405.01234") before anything uses it.
-        for c in answer.claims:
-            c.citations = [normalize_id(cid) for cid in c.citations]
-        urls = {d["id"]: d["url"] for d in docs}
-        cited = list(dict.fromkeys(cid for c in answer.claims for cid in c.citations))
-        if answer.claims:
-            final, status = render_answer(answer, urls), "answered"
-        else:
-            # Only reachable as the final output in the no-verify variant.
-            final = f"I couldn't find this in the papers. {answer.not_found_reason or ''}".strip()
-            status = "abstained_by_model"
-        return {"draft": answer.model_dump(), "final_answer": final, "citations": cited, "status": status}
+        return answer_update(answer, docs)
 
     return synthesize

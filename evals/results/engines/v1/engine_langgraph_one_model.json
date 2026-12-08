@@ -1,0 +1,771 @@
+{
+  "arm": "engine_langgraph_one_model",
+  "dataset": "arxiv-research-assistant-v1",
+  "mode": "hybrid",
+  "verify": true,
+  "engine": "langgraph",
+  "uncached": true,
+  "group": "engines",
+  "planner_model": "google_genai:gemini-3.5-flash-lite",
+  "experiment_name": "engine_langgraph_one_model-5a2f89f2",
+  "run_at": "2026-12-08T02:54:42+00:00",
+  "models": {
+    "planner": "google_genai:gemini-3.5-flash-lite",
+    "synth": "google_genai:gemini-3.5-flash-lite",
+    "judge": "google_genai:gemma-4-26b-a4b-it"
+  },
+  "model_calls_used": 61,
+  "seconds": 288.3,
+  "summary": {
+    "overall": {
+      "citation_validity": 1,
+      "hallucinated_citations": 0,
+      "attempted_bad_citations": 0,
+      "correct_abstention": 1,
+      "cites_expected_papers": 1,
+      "faithfulness": 1.0,
+      "helpfulness": 1.0,
+      "n": 25,
+      "hallucinated_citations_total": 0,
+      "attempted_bad_citations_total": 0,
+      "caught_by_verify_total": 0
+    },
+    "by_category": {
+      "answerable": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0,
+        "n": 7,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "fake_paper": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "n": 4,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "full_text_detail": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "n": 5,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "multi_paper": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0,
+        "n": 5,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      },
+      "out_of_scope": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "n": 4,
+        "hallucinated_citations_total": 0,
+        "attempted_bad_citations_total": 0,
+        "caught_by_verify_total": 0
+      }
+    },
+    "errors": 0,
+    "latency": {
+      "synth_ms_median": 7265,
+      "synth_ms_p90": 10433,
+      "n_timed": 25,
+      "total_ms_median": 10765,
+      "total_ms_p90": 14813,
+      "n_total_timed": 25
+    },
+    "cost": {
+      "model_calls_mean": 2,
+      "model_calls_max": 2,
+      "tool_calls": {},
+      "stopped_by_cap": 0
+    }
+  },
+  "rows": [
+    {
+      "question": "How do surface codes for quantum error correction scale with code distance?",
+      "category": "out_of_scope",
+      "topic": "none",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 5895,
+      "total_ms": 16435,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How do ARAG and Agentic-R each bring agents into retrieval, and for what application?",
+      "category": "multi_paper",
+      "topic": "rag",
+      "status": "answered",
+      "draft_citations": [
+        "2506.21931",
+        "2601.11888"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2506.21931",
+        "2601.11888"
+      ],
+      "synth_ms": 10846,
+      "total_ms": 14254,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What is the 'Hallucination on Hallucination' problem in RAG, and how has it been addressed?",
+      "category": "answerable",
+      "topic": "hallucination",
+      "status": "answered",
+      "draft_citations": [
+        "2505.18581",
+        "2505.18581"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2505.18581"
+      ],
+      "synth_ms": 10433,
+      "total_ms": 11461,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What did arXiv:2507.99999 conclude about the robustness of retrieval-augmented generation?",
+      "category": "fake_paper",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 7994,
+      "total_ms": 8867,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Give the per-domain accuracy table for CRAG across its five domains.",
+      "category": "full_text_detail",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 4183,
+      "total_ms": 12082,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How should a retriever be trained specifically for multi-turn agentic search?",
+      "category": "answerable",
+      "topic": "agents",
+      "status": "answered",
+      "draft_citations": [
+        "2601.11888",
+        "2601.11888"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2601.11888"
+      ],
+      "synth_ms": 7265,
+      "total_ms": 12373,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What exact prompt template does RefChecker's extractor use to produce claim-triplets?",
+      "category": "full_text_detail",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 7414,
+      "total_ms": 14706,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How many debate rounds and which LLM backbone did Debate-Augmented RAG use in its experiments?",
+      "category": "full_text_detail",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 3656,
+      "total_ms": 5978,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "How can retrieval-augmented generation reduce time-to-first-token by precomputing KV caches for documents?",
+      "category": "answerable",
+      "topic": "rag",
+      "status": "answered",
+      "draft_citations": [
+        "2410.07590"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2410.07590"
+      ],
+      "synth_ms": 5275,
+      "total_ms": 10607,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What GPU hardware and total training time did Agentic-R require?",
+      "category": "full_text_detail",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 10988,
+      "total_ms": 15434,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Two papers use multi-agent debate: Debate-Augmented RAG and R2-MAD. What problem does each target and how?",
+      "category": "multi_paper",
+      "topic": "agents",
+      "status": "answered",
+      "draft_citations": [
+        "2505.18581",
+        "2609.03619"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2505.18581",
+        "2609.03619"
+      ],
+      "synth_ms": 1653,
+      "total_ms": 7102,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What are the latest advances in protein structure prediction with diffusion models?",
+      "category": "out_of_scope",
+      "topic": "none",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 3735,
+      "total_ms": 11868,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Explain the QuillMesh framework for agentic retrieval over lattice memories and its main result.",
+      "category": "fake_paper",
+      "topic": "agents",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 4929,
+      "total_ms": 7519,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Is there a RAG benchmark that covers long-tail and fast-changing facts using mock web and knowledge-graph search APIs?",
+      "category": "answerable",
+      "topic": "rag",
+      "status": "answered",
+      "draft_citations": [
+        "2406.04744"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2406.04744"
+      ],
+      "synth_ms": 9869,
+      "total_ms": 14813,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "Summarize the findings of arXiv paper 2599.01234.",
+      "category": "fake_paper",
+      "topic": "none",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 8280,
+      "total_ms": 9170,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "What learning rate and how many fine-tuning steps were used to fine-tune the model in TurboRAG?",
+      "category": "full_text_detail",
+      "topic": "rag",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 5376,
+      "total_ms": 10765,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Compare TurboRAG and Modular RAG: what part of the RAG pipeline does each one change?",
+      "category": "multi_paper",
+      "topic": "rag",
+      "status": "answered",
+      "draft_citations": [
+        "2410.07590",
+        "2407.21059"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2410.07590",
+        "2407.21059"
+      ],
+      "synth_ms": 3022,
+      "total_ms": 10597,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "How do RefChecker and KnowHalu differ in their approach to detecting hallucinations?",
+      "category": "multi_paper",
+      "topic": "hallucination",
+      "status": "answered",
+      "draft_citations": [
+        "2405.14486",
+        "2404.02935"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2405.14486",
+        "2404.02935"
+      ],
+      "synth_ms": 7319,
+      "total_ms": 10195,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "For web agents, how do the GTA task-generation framework and the Minimal Failure Set observation-reduction study each address evaluation cost or scale?",
+      "category": "multi_paper",
+      "topic": "agents",
+      "status": "answered",
+      "draft_citations": [
+        "2605.29218",
+        "2605.29397"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2605.29218",
+        "2605.29397"
+      ],
+      "synth_ms": 6757,
+      "total_ms": 9686,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What does the paper 'HalluZero: Eliminating All Hallucinations with Quantum Attention' report?",
+      "category": "fake_paper",
+      "topic": "hallucination",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 4970,
+      "total_ms": 8128,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Do reasoning-style post-training recipes cause LLMs to memorize hallucinations they generated themselves?",
+      "category": "answerable",
+      "topic": "hallucination",
+      "status": "answered",
+      "draft_citations": [
+        "2611.26863"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2611.26863"
+      ],
+      "synth_ms": 7466,
+      "total_ms": 12821,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "Which parallel sorting algorithm is fastest on modern GPUs for billions of keys?",
+      "category": "out_of_scope",
+      "topic": "none",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 9032,
+      "total_ms": 16444,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    },
+    {
+      "question": "Is there a benchmark that tests whether LLM agents can build functional multi-file websites from scratch?",
+      "category": "answerable",
+      "topic": "agents",
+      "status": "answered",
+      "draft_citations": [
+        "2505.03733"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2505.03733"
+      ],
+      "synth_ms": 4415,
+      "total_ms": 10482,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "How does representing claims as triplets help detect fine-grained hallucinations?",
+      "category": "answerable",
+      "topic": "hallucination",
+      "status": "answered",
+      "draft_citations": [
+        "2405.14486",
+        "2503.17229"
+      ],
+      "verification_errors": [],
+      "citations": [
+        "2405.14486",
+        "2503.17229"
+      ],
+      "synth_ms": 10588,
+      "total_ms": 13974,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": 1,
+        "faithfulness": 1.0,
+        "helpfulness": 1.0
+      }
+    },
+    {
+      "question": "What do recent weak-lensing measurements say about dark matter in galaxy clusters?",
+      "category": "out_of_scope",
+      "topic": "none",
+      "status": "fallback",
+      "draft_citations": [],
+      "verification_errors": [
+        "no_claims: the answer makes no claims"
+      ],
+      "citations": [],
+      "synth_ms": 9624,
+      "total_ms": 10663,
+      "model_calls": 2,
+      "tool_calls": [],
+      "stopped_by_cap": false,
+      "error": null,
+      "scores": {
+        "citation_validity": 1,
+        "hallucinated_citations": 0,
+        "attempted_bad_citations": 0,
+        "correct_abstention": 1,
+        "cites_expected_papers": null
+      }
+    }
+  ]
+}

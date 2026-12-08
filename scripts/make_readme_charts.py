@@ -179,6 +179,31 @@ def main() -> None:
             rows=rows,
             note="* gemma-4-26b also grades every answer, so it was paced to stay under its 16k tokens/min limit; waits are included.",
         ), encoding="utf-8")
+    eng = {(ds, a): json.loads((RESULTS / "engines" / ds / f"{a}.json").read_text(encoding="utf-8"))["summary"]
+           for ds in ("v1", "v2") for a in ("engine_langgraph_one_model", "engine_deepagents")
+           if (RESULTS / "engines" / ds / f"{a}.json").exists()}
+    if len(eng) == 4:
+        groups = ["v1: 25 questions", "v2: 8 adversarial questions"]
+        pipe = [eng[(ds, "engine_langgraph_one_model")] for ds in ("v1", "v2")]
+        agent = [eng[(ds, "engine_deepagents")] for ds in ("v1", "v2")]
+        (OUT / "engine_time.svg").write_text(grouped_bars(
+            title="LangGraph pipeline vs Deep Agent: time per question",
+            subtitle="Median seconds for the whole run, same model (gemini-3.5-flash-lite) for every call",
+            groups=groups,
+            series=[("LangGraph pipeline", BLUE, [x["latency"]["total_ms_median"] / 1000 for x in pipe]),
+                    ("Deep Agent (search tool only)", ORANGE, [x["latency"]["total_ms_median"] / 1000 for x in agent])],
+            y_max=25, ticks=[0, 5, 10, 15, 20, 25], fmt=lambda v: f"{v:.0f}s", y_label="seconds",
+            note="Both engines scored 100% citation validity and showed users 0 bad citations.",
+        ), encoding="utf-8")
+        (OUT / "engine_calls.svg").write_text(grouped_bars(
+            title="LangGraph pipeline vs Deep Agent: model calls per question",
+            subtitle="Mean model calls (judge not counted). The pipeline is fixed at 2: plan, then answer.",
+            groups=groups,
+            series=[("LangGraph pipeline", BLUE, [x["cost"]["model_calls_mean"] for x in pipe]),
+                    ("Deep Agent (search tool only)", ORANGE, [x["cost"]["model_calls_mean"] for x in agent])],
+            y_max=4, ticks=[0, 1, 2, 3, 4], fmt=lambda v: f"{v:.1f}".rstrip("0").rstrip("."), y_label="model calls",
+            note="The agent searched more when papers were hard to find: 42 searches on v1, 22 on v2's 8 questions.",
+        ), encoding="utf-8")
     print("wrote", *(p.relative_to(ROOT) for p in sorted(OUT.glob("*.svg"))))
 
 

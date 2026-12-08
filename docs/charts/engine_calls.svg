@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="LangGraph pipeline vs Deep Agent: model calls per question">
+<rect x="0.5" y="0.5" width="679" height="349" rx="10" fill="#ffffff" stroke="#e5e7eb"/>
+<text x="24" y="34" font-size="16" font-weight="600" fill="#111827">LangGraph pipeline vs Deep Agent: model calls per question</text>
+<text x="24" y="54" font-size="12" fill="#4b5563">Mean model calls (judge not counted). The pipeline is fixed at 2: plan, then answer.</text>
+<rect x="24" y="68" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42" y="78" font-size="12" fill="#4b5563">LangGraph pipeline</text>
+<rect x="180" y="68" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="198" y="78" font-size="12" fill="#4b5563">Deep Agent (search tool only)</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#e9ebef"/>
+<text x="56" y="290.0" font-size="11" fill="#4b5563" text-anchor="end">0</text>
+<line x1="64" x2="656" y1="241.0" y2="241.0" stroke="#e9ebef"/>
+<text x="56" y="245.0" font-size="11" fill="#4b5563" text-anchor="end">1</text>
+<line x1="64" x2="656" y1="196.0" y2="196.0" stroke="#e9ebef"/>
+<text x="56" y="200.0" font-size="11" fill="#4b5563" text-anchor="end">2</text>
+<line x1="64" x2="656" y1="151.0" y2="151.0" stroke="#e9ebef"/>
+<text x="56" y="155.0" font-size="11" fill="#4b5563" text-anchor="end">3</text>
+<line x1="64" x2="656" y1="106.0" y2="106.0" stroke="#e9ebef"/>
+<text x="56" y="110.0" font-size="11" fill="#4b5563" text-anchor="end">4</text>
+<text transform="translate(16,196) rotate(-90)" font-size="11" fill="#4b5563" text-anchor="middle">model calls</text>
+<path d="M177.0,286.0 V200.0 Q177.0,196.0 181.0,196.0 H207.0 Q211.0,196.0 211.0,200.0 V286.0 Z" fill="#257de0"/>
+<text x="194.0" y="190.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">2</text>
+<path d="M213.0,286.0 V169.4 Q213.0,165.4 217.0,165.4 H243.0 Q247.0,165.4 247.0,169.4 V286.0 Z" fill="#f47230"/>
+<text x="230.0" y="159.4" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">2.7</text>
+<text x="212.0" y="308" font-size="12" fill="#111827" text-anchor="middle">v1: 25 questions</text>
+<path d="M473.0,286.0 V200.0 Q473.0,196.0 477.0,196.0 H503.0 Q507.0,196.0 507.0,200.0 V286.0 Z" fill="#257de0"/>
+<text x="490.0" y="190.0" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">2</text>
+<path d="M509.0,286.0 V121.2 Q509.0,117.2 513.0,117.2 H539.0 Q543.0,117.2 543.0,121.2 V286.0 Z" fill="#f47230"/>
+<text x="526.0" y="111.2" font-size="12" font-weight="600" fill="#111827" text-anchor="middle">3.8</text>
+<text x="508.0" y="308" font-size="12" fill="#111827" text-anchor="middle">v2: 8 adversarial questions</text>
+<line x1="64" x2="656" y1="286.0" y2="286.0" stroke="#9ca3af"/>
+<text x="24" y="334" font-size="11" fill="#4b5563">The agent searched more when papers were hard to find: 42 searches on v1, 22 on v2&#x27;s 8 questions.</text>
+</svg>

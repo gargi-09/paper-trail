@@ -92,6 +92,15 @@ The charts are generated from `evals/results/*.json` by
 
 ![Time to write an answer, by model](docs/charts/model_latency.svg)
 
+- **Fixed steps beat a free agent loop here:** a Deep Agent that decides for itself
+  when to search matched the LangGraph pipeline on quality, but on the same model
+  it took longer and made more model calls per question (2.7 vs 2 on v1, 3.8 vs 2
+  on v2). Giving it Deep Agents' full default toolkit made it worse at declining.
+
+![Time per question, LangGraph pipeline vs Deep Agent](docs/charts/engine_time.svg)
+
+![Model calls per question, LangGraph pipeline vs Deep Agent](docs/charts/engine_calls.svg)
+
 ## Run it yourself
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12 is pinned.
@@ -334,6 +343,60 @@ What this does and doesn't show:
 - "–" means the judge had nothing to grade: it only scores the bait questions when
   the model answers them, and declining them is acceptable.
 
+## LangGraph pipeline vs Deep Agent (Phase 2, real runs 2026-12-07)
+
+The pipeline fixes the steps in code: plan once, search once, answer once. The
+Deep Agent version ([`deep_agent.py`](src/research_assistant/deep_agent.py)) gives
+the model one tool, `search_papers`, and lets it loop (search, read, search again,
+answer) until it returns the same structured `Answer`. Everything else is shared:
+the same hybrid search code, the same answer rendering, and the pipeline's own
+verify and fallback nodes run on the agent's answer. So the comparison isolates
+one thing: **who decides the steps**.
+
+Deep Agents ships file tools, a shell tool and a sub-agent tool. A small
+middleware (`AllowOnlyTools`) hides them, so the "lean" agent is offered only the
+search and answer tools. Two caps protect the free-tier quota: at most 3 searches
+and 6 model calls per question (never hit in these runs).
+
+Every call in both engines uses `gemini-3.5-flash-lite`, with the LLM cache off,
+so times and call counts are real. Results: `evals/results/engines/{v1,v2}/`.
+
+| | LangGraph pipeline | Deep Agent (lean) | Deep Agent (full default kit) |
+|---|---|---|---|
+| **v1: 25 questions** | | | |
+| Citation validity | 100% | 100% | – |
+| Correct abstention | 25/25 | 25/25 | – |
+| Cites expected paper | 12/12 | 11/12 | – |
+| Faithful / helpful (judge) | 1.0 / 1.0 | 1.0 / 1.0 | – |
+| Model calls per question | 2 | 2.7 (max 4) | – |
+| Median (p90) time per question | 11 s (15 s) | 14 s (20 s) | – |
+| **v2: 8 adversarial questions** | | | |
+| Citation validity | 100% | 100% | 100% |
+| Correct abstention (of 5) | 5/5 | 5/5 | **3/5** |
+| Model calls per question | 2 | 3.8 (max 5) | 2.8 |
+| Median (p90) time per question | 12 s (19 s) | 21 s (30 s) | 16 s (20 s) |
+
+What this does and doesn't show:
+
+- **Same quality, higher cost.** Neither engine wrote a single bad citation, so
+  verify had nothing to catch in these runs. The agent's extra calls are extra
+  searches: 42 searches for 25 questions on v1, and 22 for 8 on v2, where it kept
+  looking for famous papers that aren't in the collection.
+- **Unused tools still change behavior.** The full-kit agent never called a file,
+  shell or sub-agent tool, yet it answered 2 of 5 "real paper, not in the
+  collection" questions (Self-RAG, SelfCheckGPT) by citing loosely related papers
+  instead of declining. The only difference from the lean agent was the longer
+  list of tools on offer. With 8 questions this could be noise, but it agrees with
+  keeping the tool list short.
+- **The planner model matters more than the engine for speed.** The first pipeline
+  run used the production planner (`gemini-3.1-flash-lite`), which hit Google 503
+  "high demand" retries: median 23 s, worst question 6 minutes. That run is kept
+  in `engine_langgraph.json`; the table above uses `engine_langgraph_one_model`,
+  where the planner runs on the same model as everything else.
+- **When the agent would win:** questions that need several rounds of searching
+  (follow a method across papers, refine a query after a miss). This test set
+  mostly needs one or two searches, which the pipeline's planner already writes.
+
 ## Lessons learned
 
 The short version; the full list with causes and fixes is in
@@ -358,8 +421,9 @@ The short version; the full list with causes and fixes is in
   wrong along the way, known limitations, and self-check questions.
 - **Phase 2 (in progress):** model comparison done (five synthesizers, cloud and
   local; see [Model comparison](#model-comparison-phase-2-real-runs-2026-12-07)).
-  Next: a Deep Agents version compared head to head with the LangGraph one, scoring
-  live traffic, LangGraph Studio and a tested Docker image.
+  Deep Agents version done and compared head to head with the pipeline (see
+  [LangGraph pipeline vs Deep Agent](#langgraph-pipeline-vs-deep-agent-phase-2-real-runs-2026-12-07)).
+  Next: scoring live traffic, LangGraph Studio and a tested Docker image.
 - **Later:** a use-case walkthrough, a cookbook and a demo script.
 
 ## Pinned versions

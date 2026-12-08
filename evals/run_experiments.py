@@ -7,12 +7,16 @@ Arms:
   keyword_verify    keyword-only retrieval + verify (measures what hybrid is worth)
   synth_*           model comparison (Phase 2): same graph, only the synthesizer
                     model changes; its calls bypass the cache so latency is real
+  engine_*          engine head-to-head (Phase 2): the LangGraph pipeline vs a Deep
+                    Agent (deep_agent.py) with the same search, model, verify and
+                    evaluators; no LLM cache, so time and model calls are real
 
 Usage:
   uv run python -m evals.run_experiments --arms hybrid_verify --limit 3   # smoke test
   uv run python -m evals.run_experiments                                   # default 3 arms
   uv run python -m evals.run_experiments --dataset v2 --arms naive_verify,naive_noverify  # stress test
   uv run python -m evals.run_experiments --arms synth_gemini_31_flash_lite,synth_llama31_8b  # model comparison
+  uv run python -m evals.run_experiments --arms engine_langgraph,engine_deepagents        # head-to-head
 
 Each arm gets a fresh model-call budget (MAX_MODEL_CALLS) that fails closed.
 Results are also exported to evals/results/<arm>.json (for the README and the
@@ -41,7 +45,8 @@ from research_assistant.app_support.recorder import run_with_steps
 from research_assistant.cli import run_config
 from research_assistant.config import Settings
 from research_assistant.graph import RunContext, build_graph, load_resources
-from research_assistant.graph.schemas import Answer
+from research_assistant.deep_agent import build_agent_graph
+from research_assistant.graph.schemas import Answer, SearchPlan
 
 ARMS = {
     "hybrid_verify": {"mode": "hybrid", "verify": True},
@@ -62,22 +67,38 @@ SYNTH_MODELS = {
 }
 for _name, _spec in SYNTH_MODELS.items():
     ARMS[_name] = {"mode": "hybrid", "verify": True, "synth_model": _spec, "group": "models"}
+# Engine head-to-head (Phase 2): same hybrid search, synthesizer model, verify and evaluators.
+# Only how the steps are chosen differs: fixed in code (LangGraph) or by the model (Deep Agents).
+for _name, _engine in {"engine_langgraph": "langgraph", "engine_deepagents": "deepagents",
+                       "engine_deepagents_full_kit": "deepagents_full"}.items():
+    ARMS[_name] = {"mode": "hybrid", "verify": True, "engine": _engine, "uncached": True, "group": "engines"}
+# Same pipeline, but the planner on the synthesizer's model, so every call in both engines uses one model.
+ARMS["engine_langgraph_one_model"] = {**ARMS["engine_langgraph"], "planner_model": "google_genai:gemini-3.5-flash-lite"}
 DEFAULT_ARMS = ["hybrid_verify", "hybrid_noverify", "keyword_verify"]
 RESULTS_DIR = Path("evals/results")
 
 
-def make_target(res, verify: bool, mode: str, prompt: str = "strict"):
-    graph = build_graph(res, verify=verify)
+LLM_NODES = {"plan", "synthesize"}  # pipeline nodes that make one model call each
+
+
+def make_target(res, verify: bool, mode: str, prompt: str = "strict", graph=None, engine: str = "langgraph"):
+    graph = graph or build_graph(res, verify=verify)
 
     def target(inputs: dict) -> dict:
         q = inputs["question"]
         cfg = run_config(res, q, mode, verify, source="eval")
         cfg["metadata"]["prompt"] = prompt
-        cfg["tags"].append(f"prompt:{prompt}")
+        cfg["tags"] += [f"prompt:{prompt}", f"engine:{engine}"]
+        cfg["metadata"]["engine"] = engine
         # Stream instead of invoke: same result, plus how long each node took.
         rec = run_with_steps(graph, q, RunContext(retrieval_mode=mode, prompt=prompt), verify=verify, config=cfg)
         out = rec
         step_ms = {s["node"]: s["ms"] for s in rec["steps"]}
+        agent = next((s["update"].get("agent") for s in rec["steps"] if s["node"] == "agent"), None)
+        if agent:  # Deep Agent: the loop decided how many calls and which tools
+            model_calls, tool_calls = agent["model_calls"], agent["tool_calls"]
+        else:  # pipeline: one call per LLM node on the path
+            model_calls, tool_calls = sum(n in LLM_NODES for n in rec["path"]), []
         return {
             "final_answer": out.get("final_answer", ""),
             "status": out.get("status"),
@@ -88,6 +109,9 @@ def make_target(res, verify: bool, mode: str, prompt: str = "strict"):
             "verification_errors": (out.get("verification") or {}).get("errors"),
             "synth_ms": step_ms.get("synthesize"),
             "total_ms": rec["total_ms"],
+            "model_calls": model_calls,
+            "tool_calls": tool_calls,
+            "stopped_by_cap": bool(agent and agent.get("stopped_by_cap")),
         }
 
     return target
@@ -108,15 +132,33 @@ def summarize(rows: list[dict]) -> dict:
         out["caught_by_verify_total"] = out["attempted_bad_citations_total"] - out["hallucinated_citations_total"]
         return out
 
-    synth = sorted(r["synth_ms"] for r in rows if r.get("synth_ms") is not None)
-    latency = ({"synth_ms_median": synth[len(synth) // 2], "synth_ms_p90": synth[int(len(synth) * 0.9) - 1 if len(synth) >= 10 else -1],
-                "n_timed": len(synth)} if synth else None)
+    def median_p90(values):
+        v = sorted(values)
+        return v[len(v) // 2], v[int(len(v) * 0.9) - 1 if len(v) >= 10 else -1]
+
+    synth = [r["synth_ms"] for r in rows if r.get("synth_ms") is not None]
+    latency = None
+    if synth:
+        med, p90 = median_p90(synth)
+        latency = {"synth_ms_median": med, "synth_ms_p90": p90, "n_timed": len(synth)}
+    total = [r["total_ms"] for r in rows if r.get("total_ms") is not None]
+    if total:
+        med, p90 = median_p90(total)
+        latency = {**(latency or {}), "total_ms_median": med, "total_ms_p90": p90, "n_total_timed": len(total)}
+    calls = [r["model_calls"] for r in rows if r.get("model_calls") is not None]
+    tools = defaultdict(int)
+    for r in rows:
+        for t in r.get("tool_calls") or []:
+            tools[t] += 1
+    cost = ({"model_calls_mean": round(mean(calls), 2), "model_calls_max": max(calls),
+             "tool_calls": dict(sorted(tools.items())),
+             "stopped_by_cap": sum(bool(r.get("stopped_by_cap")) for r in rows)} if calls else None)
 
     by_cat = defaultdict(list)
     for r in rows:
         by_cat[r["category"]].append(r)
     return {"overall": agg(rows), "by_category": {c: agg(v) for c, v in sorted(by_cat.items())},
-            "errors": sum(1 for r in rows if r["error"]), "latency": latency}
+            "errors": sum(1 for r in rows if r["error"]), "latency": latency, "cost": cost}
 
 
 def run_arm(name: str, client: Client, settings: Settings, res, limit: int | None, concurrency: int,
@@ -125,7 +167,11 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
     cfg = ARMS[name]
     res.budget.reset()  # fresh budget per arm (counts real requests only; cache hits are free)
     synth_model = cfg.get("synth_model", settings.synth_model)
-    default_synth = res.synthesizer
+    planner_model = cfg.get("planner_model", settings.planner_model)
+    default_synth, default_planner = res.synthesizer, res.planner
+    if cfg.get("uncached"):  # head-to-head: every model call is real, so time and call counts are too
+        res.planner = res.models.structured(planner_model, SearchPlan, "planner", use_cache=False, max_retries=6)
+        res.synthesizer = res.models.structured(synth_model, Answer, "synthesizer", use_cache=False, max_retries=6)
     if "synth_model" in cfg:  # model comparison: a fresh, uncached synthesizer for this arm
         # More retries: free-tier models return transient 503s under load. Retry time counts
         # toward latency (users wait through it too); the summary reports the median.
@@ -133,17 +179,23 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
     judge = res.models.structured(settings.judge_model, JudgeScores, "judge")
     evaluators = make_code_evaluators(res.corpus) + [make_judge_evaluator(res.corpus, judge)]
 
+    engine = cfg.get("engine", "langgraph")
+    graph = None
+    if engine.startswith("deepagents"):
+        model = res.models.chat(synth_model, use_cache=False, max_retries=6)
+        graph = build_agent_graph(res, model=model, lean=engine == "deepagents", verify=cfg["verify"])
+
     data = client.list_examples(dataset_name=dataset_name, limit=limit) if limit else dataset_name
     t0 = time.perf_counter()
     results = client.evaluate(
-        make_target(res, cfg["verify"], cfg["mode"], cfg.get("prompt", "strict")),
+        make_target(res, cfg["verify"], cfg["mode"], cfg.get("prompt", "strict"), graph=graph, engine=engine),
         data=data,
         evaluators=evaluators,
         experiment_prefix=name,
-        description=f"retrieval={cfg['mode']}, verify={cfg['verify']}, prompt={cfg.get('prompt', 'strict')}",
-        metadata={"arm": name, "retrieval_mode": cfg["mode"], "verify": cfg["verify"],
+        description=f"engine={engine}, retrieval={cfg['mode']}, verify={cfg['verify']}, prompt={cfg.get('prompt', 'strict')}",
+        metadata={"arm": name, "engine": engine, "retrieval_mode": cfg["mode"], "verify": cfg["verify"],
                   "prompt": cfg.get("prompt", "strict"),
-                  "planner_model": settings.planner_model, "synth_model": synth_model,
+                  "planner_model": planner_model, "synth_model": synth_model,
                   "judge_model": settings.judge_model, "embeddings": settings.embeddings},
         max_concurrency=concurrency,
     )
@@ -161,17 +213,21 @@ def run_arm(name: str, client: Client, settings: Settings, res, limit: int | Non
             "verification_errors": (run.outputs or {}).get("verification_errors"),
             "citations": (run.outputs or {}).get("citations"),
             "synth_ms": (run.outputs or {}).get("synth_ms"),
+            "total_ms": (run.outputs or {}).get("total_ms"),
+            "model_calls": (run.outputs or {}).get("model_calls"),
+            "tool_calls": (run.outputs or {}).get("tool_calls"),
+            "stopped_by_cap": (run.outputs or {}).get("stopped_by_cap"),
             "error": run.error,
             "scores": scores,
         })
     wait_for_all_tracers()
-    res.synthesizer = default_synth
+    res.synthesizer, res.planner = default_synth, default_planner
 
     summary = {
         "arm": name, "dataset": dataset_name, **cfg,
         "experiment_name": results.experiment_name,
         "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "models": {"planner": settings.planner_model, "synth": synth_model, "judge": settings.judge_model},
+        "models": {"planner": planner_model, "synth": synth_model, "judge": settings.judge_model},
         "model_calls_used": res.budget.used,
         "seconds": round(time.perf_counter() - t0, 1),
         "summary": summarize(rows),
