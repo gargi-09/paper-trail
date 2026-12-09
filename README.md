@@ -144,8 +144,10 @@ uv run python scripts/build_examples.py
 uv run pytest
 ```
 
-The raw snapshot is the Kaggle file `arxiv-metadata-oai-snapshot.json` (Cornell
-University, CC0).
+The raw snapshot is the file `arxiv-metadata-oai-snapshot.json` from the
+[arXiv dataset on Kaggle](https://www.kaggle.com/datasets/Cornell-University/arxiv)
+(Cornell University, CC0). Download it into `./data/` to rebuild the corpus; the
+prepared corpus is already in the repo, so this is only needed to re-run data prep.
 
 ### Try both engines in LangGraph Studio
 
@@ -252,6 +254,10 @@ Docker's `--env-file` is stricter than Python's `.env` loader: write `KEY=value`
 no spaces around `=` and no quotes, or `docker run` refuses the file.
 
 ## Data prep (real run, 2026-12-05)
+
+**Source:** [arXiv metadata snapshot on Kaggle](https://www.kaggle.com/datasets/Cornell-University/arxiv)
+(Cornell University, CC0 license). Thank you to arXiv for use of its open access
+interoperability.
 
 | | |
 |---|---|
